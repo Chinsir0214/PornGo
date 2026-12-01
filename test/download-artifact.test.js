@@ -14,6 +14,8 @@ const {
   parseFileMetadata, publicationDate, applyPublicationTime,
 } = require('../src/download-artifact');
 
+const bundledYtDlp = path.join(__dirname, '..', 'tools', 'yt-dlp.exe');
+
 test('all downloads use the same title and ID filename without a list position', () => {
   const args = artifactYtdlpArgs(process.platform === 'win32' ? 'C:\\dl' : '/dl');
   assert.equal(args[args.indexOf('-o') + 1], '%(title).180B [%(id)s].%(ext)s');
@@ -27,7 +29,7 @@ test('all downloads use the same title and ID filename without a list position',
 });
 
 test('bundled yt-dlp applies literal Chinese title to filenames and metadata offline', {
-  skip: process.platform !== 'win32' || !fs.existsSync(path.join(__dirname, '..', 'tools', 'yt-dlp.exe')),
+  skip: process.platform !== 'win32' || !fs.existsSync(bundledYtDlp),
 }, async (t) => {
   const directory = await fsp.mkdtemp(path.join(os.tmpdir(), 'porngo-title-test-'));
   t.after(() => fsp.rm(directory, { recursive: true, force: true }));
@@ -38,7 +40,7 @@ test('bundled yt-dlp applies literal Chinese title to filenames and metadata off
     webpage_url: 'https://www.pornhub.com/view_video.php?viewkey=ph1234',
   }));
   const title = '简体 100% %(id)s: \\1 \\g<title>';
-  const result = spawnSync(path.join(__dirname, '..', 'tools', 'yt-dlp.exe'), [
+  const result = spawnSync(bundledYtDlp, [
     ...artifactYtdlpArgs(directory, title), '--no-check-formats', '--load-info-json', infoFile,
     '--skip-download', '--print', '%(.{title,meta_title,_filename})j',
   ], { encoding: 'utf8', windowsHide: true, timeout: 20000 });
@@ -179,8 +181,39 @@ test('Windows timestamps accept case differences and extended-length paths', asy
 
 test('Windows title budget shrinks beyond the path threshold with a 40 byte floor',
   { skip: process.platform !== 'win32' }, () => {
-    for (const [length, bytes] of [[42, 180], [43, 179], [183, 40]]) {
+    for (const [length, bytes] of [[42, 180], [43, 179], [182, 40]]) {
       const args = artifactYtdlpArgs('C:\\' + 'a'.repeat(length - 3));
       assert.equal(args.at(-1), '%(title).' + bytes + 'B [%(id)s].%(ext)s');
     }
   });
+
+for (const [length, available] of [[183, 39], [221, 1], [222, 0]]) {
+  test('Windows rejects a directory with ' + available + ' bytes left for the title',
+    { skip: process.platform !== 'win32' }, () => {
+      assert.throws(() => artifactYtdlpArgs('C:\\' + 'a'.repeat(length - 3)), {
+        message: '下载路径过长，请选择较短的保存目录后重试。',
+      });
+    });
+}
+
+test('bundled yt-dlp formats a long viewkey within the Windows path budget', {
+  skip: process.platform !== 'win32' || !fs.existsSync(bundledYtDlp),
+}, () => {
+  const id = 'ph' + 'a'.repeat(62);
+  const directory = 'C:\\' + 'd'.repeat(131);
+  const webpageUrl = 'https://www.pornhub.com/view_video.php?viewkey=' + id;
+  const result = spawnSync(bundledYtDlp, [
+    '--ignore-config', ...artifactYtdlpArgs(directory, undefined, webpageUrl),
+    '--no-check-formats', '--load-info-json', '-', '--simulate', '--print', 'filename',
+  ], {
+    input: JSON.stringify({
+      id, title: 'T'.repeat(180), ext: 'mp4', url: 'https://example.invalid/video.mp4',
+      extractor: 'PornHub', extractor_key: 'PornHub', webpage_url: webpageUrl,
+    }),
+    encoding: 'utf8', windowsHide: true, timeout: 20000,
+  });
+  assert.equal(result.status, 0, result.error?.message || result.stderr);
+  const filename = result.stdout.trim();
+  assert.equal(filename, path.join(directory, 'T'.repeat(40) + ' [' + id + '].mp4'));
+  assert.ok((filename + '.part-Frag123').length <= 259);
+});
