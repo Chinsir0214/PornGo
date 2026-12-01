@@ -32,6 +32,6 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/fetch-tools.ps1 
 
 下次更新 FFmpeg 时，建议选用 BtbN 的月末构建，以便在较长时间内从原地址下载。
 
-1. 下载并安装 Windows 安装版 `PornGo-0.9.7-setup.exe`。[PornGo v0.9.7](https://github.com/Chinsir0214/PornGo/releases/tag/v0.9.7)
+1. 下载并安装 Windows 安装版 `PornGo-0.9.8-setup.exe`。[PornGo v0.9.8](https://github.com/Chinsir0214/PornGo/releases/tag/v0.9.8)
 2. 将安装目录 `resources\tools` 中的 `yt-dlp.exe` 和 `ffmpeg.exe` 复制到仓库的 `tools` 目录。
 3. 在仓库根目录运行 `npm run verify:tools`。校验通过后即可运行 `npm start` 或继续打包。

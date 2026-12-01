@@ -4,6 +4,7 @@ const fsp = require('node:fs/promises');
 const path = require('node:path');
 
 const OUTPUT_TEMPLATE = '%(title).180B [%(id)s].%(ext)s';
+const MIN_TITLE_BYTES = 40;
 const FILE_METADATA_PREFIX = 'PORNGO_FILE:';
 // Colons in the FROM template must be escaped for yt-dlp's FROM:TO parser.
 // The empty fallback cannot match .+, so missing dates do not create a tag.
@@ -14,8 +15,8 @@ function outputTemplate(directory, videoUrl) {
   // Leave room for the separator, video ID, extension and temporary format suffix.
   const idLength = /[?&]viewkey=([a-z0-9]+)/i.exec(videoUrl || '')?.[1].length || 16;
   const available = 259 - path.resolve(directory).length - idLength - 21;
-  if (available < 1) throw new Error('下载路径过长，请选择较短的保存目录后重试。');
-  const bytes = Math.min(180, Math.max(40, available));
+  if (available < MIN_TITLE_BYTES) throw new Error('下载路径过长，请选择较短的保存目录后重试。');
+  const bytes = Math.min(180, available);
   return OUTPUT_TEMPLATE.replace('180B', `${bytes}B`);
 }
 

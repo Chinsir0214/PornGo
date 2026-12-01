@@ -98,7 +98,6 @@
   const queueRows = new Map();
   const cancellingQueuedTasks = new Set();
   let queueExpanded = false;
-  const MAX_FAILED_BATCHES = 20;
   const failedBatches = new Map();
   const failedBatchRevisions = new Map();
   let submittingDownload = false;
@@ -342,6 +341,10 @@
     downloadTasks.delete(oldest);
   }
 
+  function downloadActivityState(event, active) {
+    return active === 0 && (event.retryCount > 0 || event.type === 'retry') ? 'retry' : 'downloading';
+  }
+
   function updateTaskDetails(task, event, deferProgress = false) {
     const item = event.itemUpdate;
     if (item && task.items.has(item.itemIndex)) {
@@ -369,9 +372,8 @@
       }
     } else if (['progress', 'retry'].includes(event.type)) {
       task.latestActivity = event;
-      const active = Array.isArray(event.activeVideos) ? event.activeVideos.length : event.activeCount;
-      task.state = (active === 0 && event.retryCount > 0) || (event.type === 'retry' && !active)
-        ? 'retry' : 'downloading';
+      const activeVideos = Array.isArray(event.activeVideos) ? event.activeVideos : [];
+      task.state = downloadActivityState(event, activeVideos.length);
     }
     if (!deferProgress && task.view && task.state !== 'queued') renderTaskSummary(task);
   }
@@ -503,41 +505,40 @@
     }
   }
 
-  function applyFailedBatch(snapshot) {
-    if (!snapshot || typeof snapshot.taskId !== 'string' || !Array.isArray(snapshot.items)) return;
-    if (Number.isInteger(snapshot.revision)) {
-      if (snapshot.revision <= (failedBatchRevisions.get(snapshot.taskId) ?? -1)) return;
-      failedBatchRevisions.set(snapshot.taskId, snapshot.revision);
-    }
-    let batch = failedBatches.get(snapshot.taskId);
-    if (!snapshot.items.length) {
-      const restoreFocus = batch?.controls.group.contains(document.activeElement);
-      batch?.controls.group.remove();
-      failedBatches.delete(snapshot.taskId);
-      failedBatchRevisions.delete(snapshot.taskId);
-      if (restoreFocus) {
-        const next = failedBatches.values().next().value;
-        const target = next && !next.controls.all.disabled ? next.controls.all : elements.progressStatus;
-        target.focus({ preventScroll: true });
-      }
-    } else {
+  function applyFailedBatch({ failedBatch: snapshot, evictedFailedBatchIds = [] }) {
+    const current = snapshot && typeof snapshot.taskId === 'string' && Array.isArray(snapshot.items)
+      && (!Number.isInteger(snapshot.revision) || snapshot.revision > (failedBatchRevisions.get(snapshot.taskId) ?? -1));
+    let removedIds = evictedFailedBatchIds;
+    let batch;
+    if (current && snapshot.items.length) {
+      if (Number.isInteger(snapshot.revision)) failedBatchRevisions.set(snapshot.taskId, snapshot.revision);
+      batch = failedBatches.get(snapshot.taskId);
       if (!batch) {
-        if (failedBatches.size >= MAX_FAILED_BATCHES) {
-          const oldest = failedBatches.keys().next().value;
-          const group = failedBatches.get(oldest).controls.group;
-          if (group.contains(document.activeElement)) elements.progressStatus.focus({ preventScroll: true });
-          group.remove();
-          failedBatches.delete(oldest);
-          failedBatchRevisions.delete(oldest);
-        }
         batch = { selected: new Set() };
         failedBatches.set(snapshot.taskId, batch);
       }
       Object.assign(batch, snapshot);
       const available = new Set(batch.items.filter((item) => !item.pending).map((item) => item.itemIndex));
       for (const index of batch.selected) if (!available.has(index)) batch.selected.delete(index);
+    } else if (current) {
+      removedIds = [...removedIds, snapshot.taskId];
+    } else if (!removedIds.length) {
+      return;
     }
-    renderFailedBatches(snapshot.items.length ? batch : null);
+    let restoreFocus = false;
+    for (const id of removedIds) {
+      const group = failedBatches.get(id)?.controls.group;
+      if (group?.contains(document.activeElement)) restoreFocus = true;
+      group?.remove();
+      failedBatches.delete(id);
+      failedBatchRevisions.delete(id);
+    }
+    renderFailedBatches(batch);
+    if (restoreFocus) {
+      const next = failedBatches.values().next().value;
+      const target = next && !next.controls.all.disabled ? next.controls.all : elements.progressStatus;
+      target.focus({ preventScroll: true });
+    }
   }
 
   function createFailedBatchControls(batch) {
@@ -728,6 +729,7 @@
     elements.parsedTitle.textContent = '';
     elements.parsedTitle.title = '';
     elements.videoMeta.textContent = '';
+    elements.videoMeta.title = '';
     elements.resourceKind.textContent = '已解析的内容';
     elements.thumbnailPlaceholder.classList.remove('is-batch');
     elements.thumbnail.removeAttribute('src');
@@ -750,9 +752,16 @@
     elements.parsedTitle.textContent = title;
     elements.parsedTitle.title = title;
     const count = Number(resource.entryCount);
-    const details = [kind, resource.kind === 'playlist' && Number.isInteger(count) ? `${count} 条视频` : '',
+    const declaredCount = resource.declaredCount;
+    let playlistCount = '';
+    if (resource.kind === 'playlist' && Number.isInteger(count)) {
+      playlistCount = Number.isInteger(declaredCount) && declaredCount > count
+        ? `标注 ${declaredCount} 条，可下载 ${count} 条` : `${count} 条视频`;
+    }
+    const details = [kind, playlistCount,
       resource.id ? `ID ${String(resource.id)}` : '', !isBatch ? formatDuration(resource.duration) : ''].filter(Boolean);
     elements.videoMeta.textContent = details.join(' · ');
+    elements.videoMeta.title = typeof resource.warning === 'string' ? resource.warning : '';
 
     const thumbnail = safeThumbnailUrl(resource.thumbnail);
     elements.thumbnail.hidden = !thumbnail;
@@ -1082,7 +1091,7 @@
     try {
       const task = await (retry ? api.retryDownload(request) : api.download(request));
       if (!task || typeof task.taskId !== 'string' || !task.taskId) throw new Error('下载任务未能启动。');
-      applyFailedBatch(task.failedBatch);
+      if (retry && failedBatches.has(request.taskId)) applyFailedBatch(task);
       const items = new Map((task.items || []).map((item) => [item.itemIndex, { ...item, state: 'queued' }]));
       const { kind, title, entryCount } = resource;
       const downloadTask = { taskId: task.taskId, resource: { kind, title, entryCount }, retry, items, state: 'queued' };
@@ -1199,7 +1208,7 @@
           updateTaskDetails(task, event);
           addTaskToHistory(task);
           recordFinishedTask(task.taskId);
-          applyFailedBatch(event.failedBatch);
+          applyFailedBatch(event);
           updateControls();
           return;
         } else {
@@ -1243,35 +1252,16 @@
   }
 
   function renderDownloadActivity(event) {
-    if (Array.isArray(event.activeVideos)) renderActiveVideos(event.activeVideos);
-    const speed = typeof event.speed === 'string' ? event.speed : '';
-    const eta = typeof event.eta === 'string' ? event.eta : '';
-    const attempt = Number(event.attempt);
-    const maxAttempts = Number(event.maxAttempts);
-    const attemptDetail = Number.isInteger(attempt) && attempt > 1 && Number.isInteger(maxAttempts)
-      ? `第 ${attempt}/${maxAttempts} 次尝试` : '';
-    const activeCount = Array.isArray(event.activeVideos) ? event.activeVideos.length : Number(event.activeCount);
-    const retryCount = Number(event.retryCount);
-    const hasActivitySummary = Array.isArray(event.activeVideos) || Number.isInteger(activeCount);
-    const countShownInItem = Array.isArray(event.activeVideos) && activeCount > 1;
-    const activeDetail = !countShownInItem && Number.isInteger(activeCount) && activeCount > 0
-      ? `同时下载 ${activeCount} 条` : '';
-    const retryDetail = Number.isInteger(retryCount) && retryCount > 0 ? `${retryCount} 条等待重试` : '';
-    const detail = hasActivitySummary
-      ? [activeDetail, retryDetail].filter(Boolean).join(' · ')
-      : [attemptDetail, speed ? `当前视频 ${speed}` : '', eta ? `当前视频剩余 ${eta}` : ''].filter(Boolean).join(' · ');
-    if (event.type === 'progress') {
-      const waitingForRetry = hasActivitySummary && activeCount === 0 && retryCount > 0;
-      const progressDetail = detail || (countShownInItem ? '' : event.message || '正在下载…');
-      setProgress(event.percent, waitingForRetry ? '等待重试' : '正在下载', progressDetail);
-      setProgressItem(event);
-      return;
-    }
-    const status = hasActivitySummary && activeCount > 0 ? '正在下载' : '等待重试';
-    const retryDetailText = hasActivitySummary
-      ? [detail, activeCount > 0 ? '失败项已加入重试队列' : '等待重试任务启动'].filter(Boolean).join(' · ')
-      : event.message || '已加入队列末尾。';
-    setProgress(event.percent, status, retryDetailText);
+    const activeVideos = Array.isArray(event.activeVideos) ? event.activeVideos : [];
+    renderActiveVideos(activeVideos);
+    const activeCount = activeVideos.length;
+    const parts = [
+      activeCount === 1 ? '同时下载 1 条' : '',
+      event.retryCount > 0 ? `${event.retryCount} 条等待重试` : '',
+    ];
+    if (event.type === 'retry') parts.push(activeCount > 0 ? '失败项已加入重试队列' : '等待重试任务启动');
+    const detail = parts.filter(Boolean).join(' · ') || (activeCount > 1 ? '' : event.message || '正在下载…');
+    setProgress(event.percent, downloadStates[downloadActivityState(event, activeCount)], detail);
     setProgressItem(event);
   }
 
@@ -1297,7 +1287,7 @@
       return;
     }
     elements.progressCard.dataset.outcome = event.type;
-    applyFailedBatch(event.failedBatch);
+    applyFailedBatch(event);
     recordFinishedTask(event.taskId);
     finishProgressItem(event, counts);
     renderActiveVideos([]);

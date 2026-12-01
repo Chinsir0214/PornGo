@@ -2,17 +2,30 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { EventEmitter, once } = require('node:events');
+const fs = require('node:fs/promises');
+const os = require('node:os');
+const path = require('node:path');
+const { createDownloadTasks } = require('../src/download-tasks');
 const { createRendererHarness } = require('./helpers/renderer-harness');
 
-test('parallel videos keep their own speeds and clear finished attempts', async () => {
-  let onDownloadEvent;
+function framedRenderer(api) {
   let nextFrame = 0;
   const frames = new Map();
+  const { element } = createRendererHarness(api, {
+    requestAnimationFrame(callback) { frames.set(++nextFrame, callback); return nextFrame; },
+    cancelAnimationFrame(id) { frames.delete(id); },
+  });
   function paintFrame() {
     const callbacks = [...frames.values()];
     frames.clear();
     for (const callback of callbacks) callback();
   }
+  return { element, frames, paintFrame };
+}
+
+test('parallel videos keep their own speeds and clear finished attempts', async () => {
+  let onDownloadEvent;
   const api = {
     sessionStatus: async () => ({ cookieCount: 0 }),
     parse: async () => ({ kind: 'playlist', snapshotId: 'snapshot', title: 'Two videos', entryCount: 2,
@@ -25,10 +38,7 @@ test('parallel videos keep their own speeds and clear finished attempts', async 
     onDownloadEvent: (callback) => { onDownloadEvent = callback; },
     onLoginClosed: () => {},
   };
-  const { element } = createRendererHarness(api, {
-    requestAnimationFrame(callback) { frames.set(++nextFrame, callback); return nextFrame; },
-    cancelAnimationFrame(id) { frames.delete(id); },
-  });
+  const { element, frames, paintFrame } = framedRenderer(api);
   paintFrame();
   await new Promise(setImmediate);
   element('video-url').value = 'https://www.pornhub.com/playlist/123';
@@ -101,3 +111,78 @@ test('parallel videos keep their own speeds and clear finished attempts', async 
   assert.equal(element('progress-videos').hidden, true);
   assert.equal(rows().length, 0);
 });
+
+for (const count of [1, 2]) {
+  test(`controller progress and retry events render with ${count} active video(s)`, async (t) => {
+    const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'porngo-progress-'));
+    t.after(() => fs.rm(directory, { recursive: true, force: true }));
+    const cookie = path.join(directory, 'session.txt');
+    await fs.writeFile(cookie, '');
+    const videos = ['First', 'Second'].slice(0, count).map((title) => ({ title, url: 'https://example.test/' + title }));
+    const resource = { kind: count === 1 ? 'video' : 'playlist', id: '123', title: 'Example' };
+    const tool = new EventEmitter();
+    const waitForAttempt = (index, attempt) => once(tool, `${index}:${attempt}`).then(([handle]) => handle);
+    let onDownloadEvent;
+    const tasks = createDownloadTasks({
+      getSnapshot: () => ({ ...resource, videos }),
+      createCookieFile: async () => ({ file: cookie, cleanup: async () => {} }),
+      resolveVideoTitle: async () => {},
+      downloadOne: (_task, item, report) => new Promise((finish) => {
+        tool.emit(`${item.index}:${item.attempt}`, { report, finish });
+      }),
+      emitDownload(event) {
+        onDownloadEvent(event);
+        if (event.type === 'completed') tool.emit('completed');
+      },
+    });
+    const { element, frames, paintFrame } = framedRenderer({
+      getDirectory: async () => directory,
+      parse: async () => ({ ...resource, snapshotId: 'example', entryCount: count, formats: [{ id: 'best' }] }),
+      download: tasks.startDownload,
+      onDownloadEvent: (callback) => { onDownloadEvent = callback; },
+    });
+    paintFrame();
+    await new Promise(setImmediate);
+    element('video-url').value = 'https://example.test/resource';
+    await element('parse-form').dispatch('submit');
+    element('video-concurrency').value = String(count);
+    await element('video-concurrency').dispatch('change');
+
+    const started = Promise.all(videos.map((_, index) => waitForAttempt(index, 1)));
+    await element('download-button').dispatch('click');
+    const attempts = await started;
+    const details = element('download-task-list').querySelector('details');
+    details.open = true;
+    await details.dispatch('toggle');
+    attempts[0].report(90, { speed: '1MiB/s', eta: '00:10' });
+    if (count === 2) attempts[1].report(10, { speed: '2MiB/s', eta: '00:30' });
+    assert.equal(frames.size, 1);
+    assert.equal(element('progress-percent').textContent, '0%');
+    paintFrame();
+    const statuses = details.querySelector('ul').querySelectorAll('li')
+      .map((row) => row.querySelector('.download-task-status').textContent);
+    assert.match(statuses[0], /90%.*1MiB\/s.*00:10/);
+    if (count === 2) {
+      assert.match(statuses[1], /10%.*2MiB\/s.*00:30/);
+      assert.equal(element('progress-item').textContent, '当前并发下载：2 条视频');
+      assert.doesNotMatch(element('progress-detail').textContent, /同时下载 2 条/);
+    } else {
+      assert.equal(element('progress-detail').textContent, '同时下载 1 条');
+    }
+    assert.equal(element('progress-percent').textContent, count === 2 ? '50%' : '90%');
+
+    const next = waitForAttempt(0, 2);
+    attempts[0].finish(new Error('interrupted'));
+    const retry = await next;
+    // Retry is painted immediately. The restarted attempt waits for the next frame.
+    const expected = count === 1 ? '等待重试' : '正在下载';
+    assert.equal(element('progress-status').textContent, expected);
+    assert.ok(details.querySelector('summary').querySelector('.download-task-status').textContent.includes(expected));
+    assert.match(element('progress-detail').textContent, /1 条等待重试/);
+    const completed = once(tool, 'completed');
+    retry.finish();
+    if (count === 2) attempts[1].finish();
+    await completed;
+    assert.equal(element('progress-status').textContent, '下载完成');
+  });
+}
