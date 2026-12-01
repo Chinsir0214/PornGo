@@ -729,6 +729,7 @@
     elements.parsedTitle.textContent = '';
     elements.parsedTitle.title = '';
     elements.videoMeta.textContent = '';
+    elements.videoMeta.title = '';
     elements.resourceKind.textContent = '已解析的内容';
     elements.thumbnailPlaceholder.classList.remove('is-batch');
     elements.thumbnail.removeAttribute('src');
@@ -751,9 +752,16 @@
     elements.parsedTitle.textContent = title;
     elements.parsedTitle.title = title;
     const count = Number(resource.entryCount);
-    const details = [kind, resource.kind === 'playlist' && Number.isInteger(count) ? `${count} 条视频` : '',
+    const declaredCount = resource.declaredCount;
+    let playlistCount = '';
+    if (resource.kind === 'playlist' && Number.isInteger(count)) {
+      playlistCount = Number.isInteger(declaredCount) && declaredCount > count
+        ? `标注 ${declaredCount} 条，可下载 ${count} 条` : `${count} 条视频`;
+    }
+    const details = [kind, playlistCount,
       resource.id ? `ID ${String(resource.id)}` : '', !isBatch ? formatDuration(resource.duration) : ''].filter(Boolean);
     elements.videoMeta.textContent = details.join(' · ');
+    elements.videoMeta.title = typeof resource.warning === 'string' ? resource.warning : '';
 
     const thumbnail = safeThumbnailUrl(resource.thumbnail);
     elements.thumbnail.hidden = !thumbnail;

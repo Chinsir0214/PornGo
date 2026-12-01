@@ -41,6 +41,47 @@ async function parse(harness, url) {
   await harness.element('parse-form').dispatch('submit', { preventDefault() {} });
 }
 
+test('playlist details show the shortfall and clear it when the link changes', async () => {
+  const warning = '片单标注 38 条，可下载 37 条；部分视频可能已删除或设为私密。';
+  const resources = {
+    partial: { entryCount: 37, declaredCount: 38, warning },
+    full: { entryCount: 38, declaredCount: 38 },
+    invalidCount: { entryCount: 37, declaredCount: '38' },
+    empty: { entryCount: 0, declaredCount: 38, warning },
+  };
+  const harness = rendererHarness(() => ({ taskId: 'playlist-task' }), undefined, {
+    parseResource: async (key) => ({
+      kind: 'playlist', snapshotId: key, id: '123456', formats: [{ id: 'best' }], ...resources[key],
+    }),
+  });
+  await new Promise(setImmediate);
+  const { element, requests } = harness;
+  const meta = element('video-meta');
+  await parse(harness, 'partial');
+  assert.equal(meta.textContent, '片单 · 标注 38 条，可下载 37 条 · ID 123456');
+  assert.equal(meta.title, warning);
+  assert.equal(element('notice').classList.contains('sr-only'), true);
+  assert.equal(element('download-button').disabled, false);
+  await element('download-button').dispatch('click');
+  assert.equal(requests[0].snapshotId, 'partial');
+
+  await element('url-clear').dispatch('click');
+  assert.equal(meta.textContent, '');
+  assert.equal(meta.title, '');
+  await parse(harness, 'partial');
+  await parse(harness, 'full');
+  assert.equal(meta.textContent, '片单 · 38 条视频 · ID 123456');
+  assert.equal(meta.title, '');
+  await parse(harness, 'invalidCount');
+  assert.equal(meta.textContent, '片单 · 37 条视频 · ID 123456');
+
+  await parse(harness, 'empty');
+  assert.match(element('notice-message').textContent, /解析失败.*没有找到可下载的视频/);
+  assert.equal(element('download-button').disabled, true);
+  assert.equal(meta.textContent, '');
+  assert.equal(meta.title, '');
+});
+
 test('performer selections survive collapsing, block empty submissions and reset for the next parse', async () => {
   const entries = ['One', 'Two', 'Three'].map((title) => ({ title, url: `https://example.test/${title}` }));
   const harness = rendererHarness(() => ({ taskId: 'selection-task' }), undefined, {
