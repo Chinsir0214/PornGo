@@ -341,6 +341,10 @@
     downloadTasks.delete(oldest);
   }
 
+  function downloadActivityState(event, active) {
+    return active === 0 && (event.retryCount > 0 || event.type === 'retry') ? 'retry' : 'downloading';
+  }
+
   function updateTaskDetails(task, event, deferProgress = false) {
     const item = event.itemUpdate;
     if (item && task.items.has(item.itemIndex)) {
@@ -368,9 +372,8 @@
       }
     } else if (['progress', 'retry'].includes(event.type)) {
       task.latestActivity = event;
-      const active = Array.isArray(event.activeVideos) ? event.activeVideos.length : event.activeCount;
-      task.state = (active === 0 && event.retryCount > 0) || (event.type === 'retry' && !active)
-        ? 'retry' : 'downloading';
+      const activeVideos = Array.isArray(event.activeVideos) ? event.activeVideos : [];
+      task.state = downloadActivityState(event, activeVideos.length);
     }
     if (!deferProgress && task.view && task.state !== 'queued') renderTaskSummary(task);
   }
@@ -1241,35 +1244,16 @@
   }
 
   function renderDownloadActivity(event) {
-    if (Array.isArray(event.activeVideos)) renderActiveVideos(event.activeVideos);
-    const speed = typeof event.speed === 'string' ? event.speed : '';
-    const eta = typeof event.eta === 'string' ? event.eta : '';
-    const attempt = Number(event.attempt);
-    const maxAttempts = Number(event.maxAttempts);
-    const attemptDetail = Number.isInteger(attempt) && attempt > 1 && Number.isInteger(maxAttempts)
-      ? `第 ${attempt}/${maxAttempts} 次尝试` : '';
-    const activeCount = Array.isArray(event.activeVideos) ? event.activeVideos.length : Number(event.activeCount);
-    const retryCount = Number(event.retryCount);
-    const hasActivitySummary = Array.isArray(event.activeVideos) || Number.isInteger(activeCount);
-    const countShownInItem = Array.isArray(event.activeVideos) && activeCount > 1;
-    const activeDetail = !countShownInItem && Number.isInteger(activeCount) && activeCount > 0
-      ? `同时下载 ${activeCount} 条` : '';
-    const retryDetail = Number.isInteger(retryCount) && retryCount > 0 ? `${retryCount} 条等待重试` : '';
-    const detail = hasActivitySummary
-      ? [activeDetail, retryDetail].filter(Boolean).join(' · ')
-      : [attemptDetail, speed ? `当前视频 ${speed}` : '', eta ? `当前视频剩余 ${eta}` : ''].filter(Boolean).join(' · ');
-    if (event.type === 'progress') {
-      const waitingForRetry = hasActivitySummary && activeCount === 0 && retryCount > 0;
-      const progressDetail = detail || (countShownInItem ? '' : event.message || '正在下载…');
-      setProgress(event.percent, waitingForRetry ? '等待重试' : '正在下载', progressDetail);
-      setProgressItem(event);
-      return;
-    }
-    const status = hasActivitySummary && activeCount > 0 ? '正在下载' : '等待重试';
-    const retryDetailText = hasActivitySummary
-      ? [detail, activeCount > 0 ? '失败项已加入重试队列' : '等待重试任务启动'].filter(Boolean).join(' · ')
-      : event.message || '已加入队列末尾。';
-    setProgress(event.percent, status, retryDetailText);
+    const activeVideos = Array.isArray(event.activeVideos) ? event.activeVideos : [];
+    renderActiveVideos(activeVideos);
+    const activeCount = activeVideos.length;
+    const parts = [
+      activeCount === 1 ? '同时下载 1 条' : '',
+      event.retryCount > 0 ? `${event.retryCount} 条等待重试` : '',
+    ];
+    if (event.type === 'retry') parts.push(activeCount > 0 ? '失败项已加入重试队列' : '等待重试任务启动');
+    const detail = parts.filter(Boolean).join(' · ') || (activeCount > 1 ? '' : event.message || '正在下载…');
+    setProgress(event.percent, downloadStates[downloadActivityState(event, activeCount)], detail);
     setProgressItem(event);
   }
 

@@ -210,7 +210,8 @@ test('a cancellation reply or error cannot modify the next active task', async (
     const card = harness.document.querySelector('.progress-card');
     assert.equal(card.dataset.outcome, 'cancelled');
     emit({ taskId: 'task-2', type: 'started' });
-    emit({ taskId: 'task-2', type: 'progress', percent: 50 });
+    emit({ taskId: 'task-2', type: 'progress', percent: 50,
+      activeVideos: [{ itemIndex: 1, title: 'Second video', percent: 50 }] });
     assert.equal(element('cancel-button').hidden, false);
     assert.equal(card.dataset.outcome, undefined);
     finishCancel();
@@ -437,9 +438,12 @@ test('download details preserve per-video updates before an IPC reply and when a
   await parse(harness, 'https://www.pornhub.com/first');
   const pending = element('download-button').dispatch('click');
   sendFirst('started', undefined, { percent: 0 });
-  sendFirst('progress', { itemIndex: 1, state: 'completed', percent: 100, fileName: 'A [123].mp4' });
-  sendFirst('retry', { itemIndex: 2, state: 'retry', error: 'interrupted', attempt: 2, maxAttempts });
-  sendFirst('progress', { itemIndex: 3, state: 'failed', error: 'unavailable', attempt: 3, maxAttempts });
+  sendFirst('progress', { itemIndex: 1, state: 'completed', percent: 100, fileName: 'A [123].mp4' },
+    { activeVideos: [{ itemIndex: 2, title: 'B' }] });
+  sendFirst('retry', { itemIndex: 2, state: 'retry', error: 'interrupted', attempt: 2, maxAttempts },
+    { activeVideos: [], retryCount: 1 });
+  sendFirst('progress', { itemIndex: 3, state: 'failed', error: 'unavailable', attempt: 3, maxAttempts },
+    { activeVideos: [], retryCount: 1 });
   resolveFirst({ taskId: 'task-1', queued: false, items: ['A', 'B', 'C'].map((title, index) => ({ itemIndex: index + 1, title })) });
   await pending;
 
@@ -456,8 +460,9 @@ test('download details preserve per-video updates before an IPC reply and when a
   assert.equal(rows[1].querySelector('.download-task-error').textContent, 'interrupted');
   assert.equal(rows[2].querySelector('.download-task-error').textContent, 'unavailable');
 
-  sendFirst('progress', { itemIndex: 2, state: 'downloading', percent: 40,
-    speed: '1MiB/s', eta: '00:08', attempt: 2, maxAttempts }, { percent: 65 });
+  const activeVideo = { itemIndex: 2, title: 'B', percent: 40, speed: '1MiB/s', eta: '00:08' };
+  sendFirst('progress', { ...activeVideo, state: 'downloading', attempt: 2, maxAttempts },
+    { percent: 65, activeVideos: [activeVideo] });
   assert.match(status.textContent, /正在下载.*65%/);
   assert.match(rows[1].querySelector('.download-task-status').textContent, /40%.*1MiB\/s.*00:08/);
   assert.equal(rows[1].querySelector('progress').value, 40);
@@ -473,7 +478,8 @@ test('download details preserve per-video updates before an IPC reply and when a
   assert.equal(queued.querySelector('li').querySelector('.download-task-status').textContent, '排队等待');
   queued.querySelector('summary').focus();
 
-  sendFirst('progress', { itemIndex: 2, state: 'completed', percent: 100, attempt: 2, maxAttempts });
+  sendFirst('progress', { itemIndex: 2, state: 'completed', percent: 100, attempt: 2, maxAttempts },
+    { activeVideos: [] });
   sendFirst('partial', undefined, { percent: 100, completedCount: 2, failedCount: 1 });
   emit({ taskId: 'task-2', type: 'started' });
   assert.equal(list.children.length, 2);
