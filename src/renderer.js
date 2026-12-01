@@ -98,7 +98,6 @@
   const queueRows = new Map();
   const cancellingQueuedTasks = new Set();
   let queueExpanded = false;
-  const MAX_FAILED_BATCHES = 20;
   const failedBatches = new Map();
   const failedBatchRevisions = new Map();
   let submittingDownload = false;
@@ -503,41 +502,40 @@
     }
   }
 
-  function applyFailedBatch(snapshot) {
-    if (!snapshot || typeof snapshot.taskId !== 'string' || !Array.isArray(snapshot.items)) return;
-    if (Number.isInteger(snapshot.revision)) {
-      if (snapshot.revision <= (failedBatchRevisions.get(snapshot.taskId) ?? -1)) return;
-      failedBatchRevisions.set(snapshot.taskId, snapshot.revision);
-    }
-    let batch = failedBatches.get(snapshot.taskId);
-    if (!snapshot.items.length) {
-      const restoreFocus = batch?.controls.group.contains(document.activeElement);
-      batch?.controls.group.remove();
-      failedBatches.delete(snapshot.taskId);
-      failedBatchRevisions.delete(snapshot.taskId);
-      if (restoreFocus) {
-        const next = failedBatches.values().next().value;
-        const target = next && !next.controls.all.disabled ? next.controls.all : elements.progressStatus;
-        target.focus({ preventScroll: true });
-      }
-    } else {
+  function applyFailedBatch({ failedBatch: snapshot, evictedFailedBatchIds = [] }) {
+    const current = snapshot && typeof snapshot.taskId === 'string' && Array.isArray(snapshot.items)
+      && (!Number.isInteger(snapshot.revision) || snapshot.revision > (failedBatchRevisions.get(snapshot.taskId) ?? -1));
+    let removedIds = evictedFailedBatchIds;
+    let batch;
+    if (current && snapshot.items.length) {
+      if (Number.isInteger(snapshot.revision)) failedBatchRevisions.set(snapshot.taskId, snapshot.revision);
+      batch = failedBatches.get(snapshot.taskId);
       if (!batch) {
-        if (failedBatches.size >= MAX_FAILED_BATCHES) {
-          const oldest = failedBatches.keys().next().value;
-          const group = failedBatches.get(oldest).controls.group;
-          if (group.contains(document.activeElement)) elements.progressStatus.focus({ preventScroll: true });
-          group.remove();
-          failedBatches.delete(oldest);
-          failedBatchRevisions.delete(oldest);
-        }
         batch = { selected: new Set() };
         failedBatches.set(snapshot.taskId, batch);
       }
       Object.assign(batch, snapshot);
       const available = new Set(batch.items.filter((item) => !item.pending).map((item) => item.itemIndex));
       for (const index of batch.selected) if (!available.has(index)) batch.selected.delete(index);
+    } else if (current) {
+      removedIds = [...removedIds, snapshot.taskId];
+    } else if (!removedIds.length) {
+      return;
     }
-    renderFailedBatches(snapshot.items.length ? batch : null);
+    let restoreFocus = false;
+    for (const id of removedIds) {
+      const group = failedBatches.get(id)?.controls.group;
+      if (group?.contains(document.activeElement)) restoreFocus = true;
+      group?.remove();
+      failedBatches.delete(id);
+      failedBatchRevisions.delete(id);
+    }
+    renderFailedBatches(batch);
+    if (restoreFocus) {
+      const next = failedBatches.values().next().value;
+      const target = next && !next.controls.all.disabled ? next.controls.all : elements.progressStatus;
+      target.focus({ preventScroll: true });
+    }
   }
 
   function createFailedBatchControls(batch) {
@@ -1082,7 +1080,7 @@
     try {
       const task = await (retry ? api.retryDownload(request) : api.download(request));
       if (!task || typeof task.taskId !== 'string' || !task.taskId) throw new Error('下载任务未能启动。');
-      applyFailedBatch(task.failedBatch);
+      if (retry && failedBatches.has(request.taskId)) applyFailedBatch(task);
       const items = new Map((task.items || []).map((item) => [item.itemIndex, { ...item, state: 'queued' }]));
       const { kind, title, entryCount } = resource;
       const downloadTask = { taskId: task.taskId, resource: { kind, title, entryCount }, retry, items, state: 'queued' };
@@ -1199,7 +1197,7 @@
           updateTaskDetails(task, event);
           addTaskToHistory(task);
           recordFinishedTask(task.taskId);
-          applyFailedBatch(event.failedBatch);
+          applyFailedBatch(event);
           updateControls();
           return;
         } else {
@@ -1297,7 +1295,7 @@
       return;
     }
     elements.progressCard.dataset.outcome = event.type;
-    applyFailedBatch(event.failedBatch);
+    applyFailedBatch(event);
     recordFinishedTask(event.taskId);
     finishProgressItem(event, counts);
     renderActiveVideos([]);

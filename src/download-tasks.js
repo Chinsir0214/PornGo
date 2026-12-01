@@ -170,8 +170,7 @@ function createDownloadTasks({
           if (task.cookieFile) {
             try { await task.cookieFile.cleanup(); } catch { /* Retry cleanup on exit. */ }
           }
-          terminalEvent.failedBatch = finishFailedBatch(task, settledItems, failedItems);
-          emitDownload(terminalEvent);
+          emitDownload({ ...terminalEvent, ...finishFailedBatch(task, settledItems, failedItems) });
         } finally {
           if (activeDownload === task) activeDownload = null;
           pumpDownloadQueue();
@@ -211,7 +210,7 @@ function createDownloadTasks({
           { itemIndex: index + 1, video: { ...task.videos[index] }, error, pending: false }])) };
 
     }
-    const snapshot = failedBatchSnapshot(batch);
+    const evictedFailedBatchIds = [];
     if (batch) {
       retryableDownloads.delete(batch.taskId);
       if (batch.items.size) retryableDownloads.set(batch.taskId, batch);
@@ -219,9 +218,10 @@ function createDownloadTasks({
         ![...entry.items.values()].some((item) => item.pending));
       for (const entry of idle.slice(0, Math.max(0, idle.length - MAX_RETRY_BATCHES))) {
         retryableDownloads.delete(entry.taskId);
+        evictedFailedBatchIds.push(entry.taskId);
       }
     }
-    return snapshot;
+    return { failedBatch: failedBatchSnapshot(batch), evictedFailedBatchIds };
   }
 
   function enqueueTask(task) {
@@ -350,7 +350,7 @@ function createDownloadTasks({
     emitDownload({ taskId: task.taskId, type: 'cancelled', percent: 0,
       message: '已从下载队列移除。', itemCount: task.videos.length,
       completedCount: 0, failedCount: 0,
-      failedBatch: finishFailedBatch(task, new Set(), new Map()) });
+      ...finishFailedBatch(task, new Set(), new Map()) });
     return true;
   }
 

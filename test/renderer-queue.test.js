@@ -2,9 +2,10 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { createDownloadTasks } = require('../src/download-tasks');
 const { createRendererHarness } = require('./helpers/renderer-harness');
 
-function rendererHarness(download, retryDownload, { autoStart = true, cancel, parseResource } = {}) {
+function rendererHarness(download, retryDownload, { autoStart = true, cancel, removeQueued = () => true, parseResource } = {}) {
   let emit;
   const requests = [];
   const cancellations = [];
@@ -24,7 +25,7 @@ function rendererHarness(download, retryDownload, { autoStart = true, cancel, pa
       return startUnqueued(await download(request, requests.length));
     },
     cancel: async (taskId) => { cancellations.push(taskId); return cancel?.(taskId); },
-    removeQueued: async (taskId) => { cancellations.push(taskId); return true; },
+    removeQueued: async (taskId) => { cancellations.push(taskId); return removeQueued(taskId); },
     retryDownload: retryDownload && (async (request) => startUnqueued(await retryDownload(request))),
     concurrencyOptions: async () => ({ fragment: [1, 4], video: [1, 2] }),
     onDownloadEvent: (callback) => { emit = callback; },
@@ -296,6 +297,115 @@ test('older retry replies cannot resurrect successful rows and early terminal ev
   assert.equal(harness.element('failed-downloads').hidden, true);
   assert.equal(harness.element('failed-batches').children.length, 0);
   assert.equal(harness.element('progress-status').textContent, '下载完成');
+});
+
+test('failed batch eviction follows the controller through retry, completion and queued removal', async () => {
+  let finishDownload;
+  let harness;
+  const terminals = [];
+  const tasks = createDownloadTasks({
+    getSnapshot: (title) => ({ kind: 'video', title, videos: [{ title, url: 'https://example.test/video' }] }),
+    validateDownloadDirectory: async (directory) => directory,
+    createCookieFile: async () => ({ cleanup: async () => {} }),
+    resolveVideoTitle: async () => {},
+    downloadOne: () => new Promise((resolve) => { finishDownload = resolve; }),
+    emitDownload(event) {
+      if (['failed', 'cancelled', 'completed'].includes(event.type)) terminals.push(event);
+      harness.emit(event);
+    },
+  });
+  harness = rendererHarness(tasks.startDownload, tasks.retryDownload, {
+    autoStart: false, removeQueued: tasks.removeQueuedDownload,
+    parseResource: async (title) => ({ snapshotId: title, kind: 'video', title, formats: [{ id: 'best' }] }),
+  });
+  await new Promise(setImmediate);
+  const { element } = harness;
+  const groups = element('failed-batches');
+  const group = (number) => groups.children.find((node) =>
+    node.querySelector('h3').textContent === `Batch ${number} · 1 项未成功`);
+  async function submit(number) {
+    await parse(harness, `Batch ${number}`);
+    await element('download-button').dispatch('click');
+  }
+  async function settle(error) {
+    await new Promise(setImmediate);
+    finishDownload(error);
+    await new Promise(setImmediate);
+    return terminals.at(-1);
+  }
+  async function retry(number) {
+    const row = group(number);
+    clickCheckbox(failedCheckbox(row, 0), true);
+    await row.querySelector('button').dispatch('click');
+  }
+
+  const failure = { message: 'unavailable', retryable: false };
+  const originalIds = new Map();
+  for (let number = 1; number <= 20; number++) {
+    await submit(number);
+    originalIds.set(number, (await settle(failure)).taskId);
+  }
+  await retry(1);
+  await settle(failure);
+  await submit(21);
+  const newest = await settle(failure);
+  assert.ok(group(1), 'the recently retried batch stays visible');
+  assert.equal(group(2), undefined);
+  assert.equal(groups.children.length, 20);
+  assert.deepEqual(newest.evictedFailedBatchIds, [originalIds.get(2)]);
+  assert.equal(newest.failedBatch.taskId, newest.taskId);
+  await assert.rejects(tasks.retryDownload({ taskId: originalIds.get(2), itemIndices: [1] }), /请选择/);
+
+  await submit(22);
+  await submit(23);
+  await retry(3);
+  const withPending = await settle(failure);
+  assert.deepEqual(withPending.evictedFailedBatchIds, []);
+  assert.equal(groups.children.length, 21, 'the limit applies only to idle batches');
+  assert.equal(failedCheckbox(group(3), 0).disabled, true);
+
+  await element('queue-toggle').dispatch('click');
+  await element('queue-list').querySelector('button').dispatch('click');
+  const removed = terminals.at(-1);
+  assert.equal(removed.type, 'cancelled');
+  assert.equal(removed.failedBatch.taskId, originalIds.get(3));
+  assert.deepEqual(removed.evictedFailedBatchIds, [originalIds.get(4)]);
+  assert.equal(group(4), undefined);
+  assert.equal(groups.children.length, 20);
+  assert.equal(failedCheckbox(group(3), 0).disabled, false);
+  await settle(null);
+});
+
+test('eviction updates the failed list and focus even with a stale or missing snapshot', async () => {
+  let finishRetry;
+  const harness = rendererHarness((_request, index) => ({ taskId: `task-${index}` }),
+    () => new Promise((resolve) => { finishRetry = resolve; }));
+  await new Promise(setImmediate);
+  await parse(harness, 'https://example.test/first');
+  const { element, document } = harness;
+  const groups = element('failed-batches');
+  async function terminal(taskId, failedBatch, evictedFailedBatchIds) {
+    await element('download-button').dispatch('click');
+    harness.emit({ taskId, type: 'failed', failedBatch, evictedFailedBatchIds });
+  }
+  const current = failedSnapshot(3, [{ itemIndex: 1 }]);
+  await terminal('task-1', current);
+  await terminal('task-2', { ...current, taskId: 'task-2' });
+  await terminal('task-3', { ...current, taskId: 'task-3' });
+  failedCheckbox(groups.children[1], 0).focus();
+
+  await terminal('task-4', failedSnapshot(2, []), ['task-2', 'task-3']);
+  assert.equal(groups.children.length, 1, 'an older revision cannot erase the surviving batch');
+  assert.equal(document.activeElement, groups.children[0].querySelector('input'));
+  await element('download-button').dispatch('click');
+  clickCheckbox(failedCheckbox(groups.children[0], 0), true);
+  const pending = groups.children[0].querySelector('button').dispatch('click');
+  harness.emit({ taskId: 'task-5', type: 'completed', failedBatch: null, evictedFailedBatchIds: ['task-1'] });
+  finishRetry({ taskId: 'retry', queued: true, failedBatch: current });
+  await pending;
+  assert.equal(groups.children.length, 0);
+  assert.equal(element('failed-downloads').hidden, true);
+  assert.equal(document.activeElement, element('progress-status'));
 });
 
 test('rejected retry submission keeps selected failures available', async () => {
