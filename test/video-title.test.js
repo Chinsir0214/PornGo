@@ -120,29 +120,55 @@ test('resolved download titles update queue display once and remain stable throu
     return page('cn', '简体标题');
   });
   const video = { url, title: 'List title' };
-  const task = { cancelled: false };
-  await resolveTitle(video, task);
+  await resolveTitle(video);
   assert.equal(video.title, '简体标题');
   assert.equal(video.downloadTitle, '简体标题');
   assert.equal(calls[0].options.timeoutMs, 10000);
   assert.equal(calls[0].options.attempts, 1);
-  await resolveTitle(video, task);
+  await resolveTitle(video);
   assert.equal(calls.length, 1);
 });
 
-test('failed or cancelled lookups leave the existing title usable by the downloader', async () => {
-  const unavailable = titleHarness(async () => { throw new Error('Unavailable'); });
+test('network failures leave the existing download title usable', async () => {
+  const calls = [];
+  const resolveTitle = titleHarness(async (requested) => {
+    calls.push(requested);
+    throw new Error('Unavailable');
+  });
   const video = { url, title: 'Existing title' };
-  await unavailable(video, { cancelled: false });
+  await resolveTitle(video);
+  assert.deepEqual(calls, [cnUrl, url]);
   assert.deepEqual(video, { url, title: 'Existing title' });
-  const task = { cancelled: false };
-  const cancelling = titleHarness(async (_url, options) => {
-    task.cancelled = true;
-    task.titleAbortController.abort();
-    assert.equal(options.signal.aborted, true);
+});
+
+test('aborting a title lookup keeps the existing title and skips alternate pages', async () => {
+  const controller = new AbortController();
+  const calls = [];
+  const resolveTitle = titleHarness(async (requested, { signal }) => {
+    calls.push({ requested, signal, abortedAtRequest: signal?.aborted });
+    controller.abort();
+    return page('zh-TW', '繁體標題', 'Original title', alternate('zh-Hans', url + '&lang=zh-Hans'));
+  });
+  const video = { url, title: 'Existing title' };
+  await resolveTitle(video, { signal: controller.signal });
+  assert.deepEqual(calls.map((call) => call.requested), [cnUrl]);
+  assert.equal(calls[0].signal, controller.signal);
+  assert.equal(calls[0].abortedAtRequest, false);
+  assert.equal(calls[0].signal.aborted, true);
+  assert.deepEqual(video, { url, title: 'Existing title' });
+});
+
+test('an already aborted signal makes no title requests', async () => {
+  const controller = new AbortController();
+  controller.abort();
+  let calls = 0;
+  const resolveTitle = titleHarness(async () => {
+    calls++;
     return page('cn', '简体标题');
   });
-  await cancelling(video, task);
+  const video = { url, title: 'Existing title' };
+  await resolveTitle(video, { signal: controller.signal });
+  assert.equal(calls, 0);
   assert.deepEqual(video, { url, title: 'Existing title' });
 });
 
