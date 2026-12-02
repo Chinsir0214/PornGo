@@ -1,6 +1,6 @@
 {
   "name": "porn-go",
-  "version": "0.9.8",
+  "version": "1.0.0",
   "private": true,
   "description": "Desktop video downloader with an embedded website sign-in window.",
   "main": "src/main.js",
