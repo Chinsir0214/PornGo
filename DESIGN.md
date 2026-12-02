@@ -5,16 +5,20 @@ description: "Win 8.1 inspired flat tile workspace for a single-screen Windows v
 colors:
   canvas: "#21194d"
   canvas-deep: "#18123c"
-  blue: "#0876ba"
+  blue: "#076aa8"
   violet: "#6532a8"
-  teal: "#007c77"
-  magenta: "#ad306d"
-  orange: "#c44c1d"
-  download-blue: "#2e4799"
+  teal: "#006f6b"
+  magenta: "#8e2c62"
+  orange: "#bc4314"
+  download-blue: "#2952a3"
   amber: "#f4a619"
   white: "#ffffff"
+  light-control-surface: "var(--white)"
   muted: "#d4d1e6"
   focus: "#fff06a"
+  notice-info-text: "#1d1533"
+  notice-info-surface: "#d8e6ff"
+  subtle-action-fill: "#ffffff24"
   control-text: "#2e2051"
   disabled-text: "#2e3852"
   disabled-surface: "#b7c2d6"
@@ -24,17 +28,35 @@ colors:
   account-divider: "#ffffff66"
   queue-divider: "#ffffff45"
   resource-text: "#e5d7fa"
-  account-text: "#ffe2ee"
+  account-text: "#fce3ef"
   progress-text: "#e2e9ff"
-  failed-surface: "#713852"
-  dialog-surface: "#324aa1"
-  notice-error-surface: "#b9364a"
-  notice-success-surface: "#087e6b"
+  failed-surface: "#6e2d3f"
+  dialog-surface: "#2c245e"
+  notice-error-surface: "#c42b3c"
+  notice-success-surface: "#1d7a46"
   session-neutral: "#938aaf"
-  danger-surface: "#aa2649"
-  destination-field-surface: "#006e6c"
+  danger-surface: "#b82235"
+  destination-field-surface: "#005b58"
   thumbnail-surface: "#3f1c78"
   history-row-surface: "#0002"
+  download-disabled-surface: "#3d3363"
+  download-disabled-text: "#bdb5d4"
+  download-disabled-border: "#ffffff26"
+  header-action-surface: "#5b4ab4"
+  header-disabled-surface: "#31285c"
+  header-disabled-text: "#a49cc9"
+  dialog-border: "#ffffff38"
+  session-verified: "#2ee68a"
+  session-verified-text: "#d9ffe9"
+  resource-kicker: "#f0e4ff"
+  light-disabled-fill: "#ffffff28"
+  light-disabled-text: "#ffffffb8"
+  light-disabled-border: "#ffffff30"
+  text-button-disabled: "#ffffff80"
+  section-description: "#e7e8f4"
+  cancelled-fill: "#ffffff70"
+  cancelled-text: "#d1d9f1"
+  progress-highlight: "#ffdf70"
 typography:
   display:
     fontFamily: "Segoe UI, Microsoft YaHei UI, Microsoft YaHei, sans-serif"
@@ -44,6 +66,9 @@ rounded:
   DEFAULT: "0px"
 spacing:
   tile-gap: "10px"
+  page-gutter: "clamp(22px, 3vw, 38px)"
+  titlebar-height: "54px"
+  header-height: "var(--titlebar-height)"
 components:
   tile:
     radius: "0px"
@@ -72,9 +97,9 @@ The Windows 8.1 Start screen: large type, edge-to-edge saturated tiles, and moti
 
 ## Colors
 
-The deep violet canvas frames flat colored work tiles. Blue means entering a link, violet means parsed content, teal means destination, magenta means account, download blue means concurrency settings and progress, and orange is the download action. Amber is reserved for the live tile and active session indicator. White text and the yellow focus ring stay visible on saturated tiles. Error, success, and disabled states retain text labels rather than relying on color.
+The deep violet canvas frames flat colored work tiles. Blue means entering a link, violet means parsed content, teal means destination, magenta means account, download blue means concurrency settings and progress, and orange is the download action. The live tile uses amber. Information notices use a pale blue surface with dark text. Green and red notices carry success and error messages in white. Yellow marks keyboard focus.
 
-The round session dot stays static. Amber marks a verified or recently verified login. A neutral dot accompanies saved but unverified data, an explicit signed-out result, an empty session, or a status read error. The accompanying text distinguishes these states.
+The round session dot stays static. Green marks a verified or recently verified login, with pale mint text on the account tile. A neutral dot accompanies saved but unverified data, an explicit signed-out result, an empty session, or a status read error. The accompanying text distinguishes these states.
 
 ## Typography
 
@@ -100,11 +125,11 @@ Tiles, controls, media frames, and dialog edges are square. The only round shape
 
 ### Foundational visual states
 
-Buttons show hover brightness, pressed scale, visible keyboard focus, disabled opacity or a distinct muted fill, and rotating busy feedback. Form errors include text and an invalid input marker. Notices have app-owned success, information, and error treatments with live announcements. Progress remains textual beside the bar.
+Buttons show hover brightness, pressed scale, visible keyboard focus, distinct disabled treatments, and rotating busy feedback. Form errors include text and an invalid input marker. Notices have app-owned success, information, and error treatments with live announcements. Progress remains textual beside the bar.
 
 ### Buttons and actions
 
-White buttons are local tile actions. Disabled light controls use the disabled surface and text tokens. Disabled header actions use #cbc5e6 text on #332a63. Disabled account text buttons use #f4bed4 on magenta at full opacity. The orange full-width button starts downloading. Session clearing uses a separate confirmation dialog with explicit action labels and initial focus on the safe action.
+White buttons are local tile actions. Disabled light buttons use a translucent white fill, border and label over their tile. Disabled native fields keep a solid light background. The header action uses violet, with muted lavender text on deep violet when disabled. Disabled text actions use half-white regular-weight labels. The semibold orange full-width button starts downloading. Its disabled state uses a muted violet fill, light label and fine border. Session clearing uses a separate confirmation dialog with explicit action labels and initial focus on the safe action.
 
 ### Navigation and data display
 
@@ -112,7 +137,7 @@ This release is a single-screen workflow. The numbered tiles reflect its real se
 
 ### Forms and overlays
 
-The URL input has a visible clear control when populated. The quality selector keeps its native Windows popup because this desktop application accepts platform-owned option geometry. The app-owned session dialog uses the native HTML dialog's focus containment and Escape behavior, styled to match the tiles.
+The URL input has a visible clear control when populated. The quality selector keeps its native Windows popup because this desktop application accepts platform-owned option geometry. The app-owned session dialog uses the native HTML dialog's focus containment and Escape behavior, styled with a deep violet surface and a fine light border.
 
 ### Iconography
 
@@ -120,7 +145,7 @@ Simple text glyphs and geometric marks support labels; they do not replace actio
 
 ### Motion
 
-Startup shows the workspace as soon as its first frame is ready, with a brief slide that keeps the tiles visible throughout. The live tile cycles calmly between supported content types. Busy actions spin until their operation ends. The running download tile animates its section icon with `progress-breathe`. All motion stops under `prefers-reduced-motion`.
+Startup shows the workspace as soon as its first frame is ready, with a brief slide that keeps the tiles visible throughout. The live tile cycles calmly between supported content types. Busy actions spin until their operation ends. The running download icon pulses from white to pale yellow. Cancelled progress uses a translucent white track and fill with a muted percentage. All motion stops under `prefers-reduced-motion`.
 
 ### Content and data visualization
 
