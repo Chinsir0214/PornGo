@@ -2,7 +2,10 @@
 
 // This runs in the embedded site's page. Only a visible profile/logout pair
 // confirms login; the site's anonymous header also includes an account menu.
-function inspectSiteLoginState({ revealAccountMenu = false } = {}) {
+function inspectSiteLoginState({ revealAccountMenu = false, detailed = false } = {}) {
+  function result(state, menuRevealed = false) {
+    return detailed ? { state, menuRevealed } : state;
+  }
   function visible(node) {
     if (!node.isConnected || node.closest('[aria-hidden="true"], [inert]')) return false;
     const viewport = { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight };
@@ -37,9 +40,29 @@ function inspectSiteLoginState({ revealAccountMenu = false } = {}) {
     return Boolean(hit && (node.contains(hit) || hit === node.parentElement));
   }
   const selector = 'a[href], button, [role="menuitem"], span, p, div';
+  const keywords = ['profile', '个人资料', '個人資料', 'log out', 'sign out', '注销', '退出登录', '登出',
+    'log in', 'sign in', '登录', '登入'];
+  const keyword = new RegExp(keywords.join('|').replaceAll(' ', '\\s*'), 'i');
+  function mayHaveLabel(node) {
+    const raw = node.textContent || '';
+    if (keyword.test(node.getAttribute('aria-label') || '') || keyword.test(raw)) return true;
+    if (!node.childElementCount) return false;
+    // A hidden child can interrupt a keyword in textContent but disappear from innerText.
+    const text = raw.toLowerCase();
+    return keywords.some((word) => {
+      let index = -1;
+      for (const char of word) {
+        if (char === ' ') continue;
+        index = text.indexOf(char, index + 1);
+        if (index === -1) return false;
+      }
+      return true;
+    });
+  }
   function inspectControls(query) {
     const controls = [...document.querySelectorAll(query)]
       .filter((node) => node.matches('a[href], button, [role="menuitem"]') || node.childElementCount === 0)
+      .filter(mayHaveLabel)
       .filter(visible);
     const labels = controls.flatMap((node) => [
       node.getAttribute('aria-label') || '',
@@ -55,7 +78,7 @@ function inspectSiteLoginState({ revealAccountMenu = false } = {}) {
   if (!signIn && !(profile && logout)) {
     ({ profile, logout, signIn } = inspectControls(selector));
   }
-  if (profile && logout && !signIn) return 'verified';
+  if (profile && logout && !signIn) return result('verified');
   if (signIn && !(profile && logout)) {
     // AJAX login can reuse the same header node. An observed anonymous menu
     // resets its probe so the newly authenticated, collapsed menu can open.
@@ -64,9 +87,9 @@ function inspectSiteLoginState({ revealAccountMenu = false } = {}) {
       const trigger = document.querySelector('.subMenuTrigger.userMenuDropdownArrow');
       if (trigger) probes.delete(trigger);
     }
-    return 'signed_out';
+    return result('signed_out');
   }
-  if (revealAccountMenu && !signIn && document.readyState === 'complete') {
+  if (revealAccountMenu && !signIn && (document.readyState === 'interactive' || document.readyState === 'complete')) {
     const trigger = document.querySelector('.subMenuTrigger.userMenuDropdownArrow');
     const header = trigger && trigger.closest('header, [role="banner"], #header, #headerWrapper, #headerContainer');
     const menu = header && header.querySelector('.scrollableContentUserMenu');
@@ -81,10 +104,11 @@ function inspectSiteLoginState({ revealAccountMenu = false } = {}) {
       if (!window[key].has(trigger)) {
         window[key].add(trigger);
         trigger.click();
+        return result('unknown', true);
       }
     }
   }
-  return 'unknown';
+  return result('unknown');
 }
 
 function createRevisionGate() {

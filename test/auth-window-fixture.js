@@ -14,8 +14,8 @@ function authOptions(t, overrides = {}) {
       this.destroyed = false;
       this.closeCalls = 0;
       this.webContents = Object.assign(new EventEmitter(), {
-        mainFrame: {}, getURL: () => this.url, setWindowOpenHandler() {},
-        executeJavaScript: () => observation(),
+        mainFrame: { executeJavaScript: () => observation() },
+        getURL: () => this.url, setWindowOpenHandler() {},
       });
       windows.push(this);
     }
@@ -24,6 +24,7 @@ function authOptions(t, overrides = {}) {
     show() {}
     focus() {}
     setMenu() {}
+    setTitle(title) { this.title = title; }
     setAutoHideMenuBar() {}
     setMenuBarVisibility() {}
     async loadURL(url) { this.url = url; }

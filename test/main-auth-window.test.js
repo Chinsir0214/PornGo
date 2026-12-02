@@ -45,6 +45,127 @@ test('saved anonymous cookies do not close the login window and same-page pollin
   assert.equal(auth.events.at(-1).result.loginState, 'recently_verified');
 });
 
+test('DOM readiness restores the title and a revealed menu is rechecked after 300 ms', async (t) => {
+  const auth = authHarness(t);
+  auth.openLogin();
+  const win = auth.windows[0];
+  win.webContents.emit('did-start-loading');
+  assert.equal(win.title, 'PornGo · 网页登录（正在加载…）');
+  win.webContents.emit('dom-ready');
+  assert.equal(win.title, 'PornGo · 网页登录');
+  auth.observe(async () => ({ state: 'unknown', menuRevealed: true }));
+  await auth.runStatusTimer();
+  assert.equal(auth.events.at(-1).result.loginState, 'unknown');
+  for (const event of ['did-stop-loading', 'did-fail-load']) {
+    win.webContents.emit('did-start-loading');
+    win.webContents.emit(event);
+    assert.equal(win.title, 'PornGo · 网页登录');
+  }
+  auth.observe(async () => ({ state: 'verified', menuRevealed: false }));
+  t.mock.timers.tick(299);
+  await flush();
+  assert.equal(win.closeCalls, 0);
+  t.mock.timers.tick(1);
+  await flush();
+  assert.equal(win.destroyed, true);
+  assert.equal(auth.events.at(-1).result.loginState, 'recently_verified');
+});
+
+test('navigation and window closure cancel pending menu rechecks', async (t) => {
+  const auth = authHarness(t);
+  auth.openLogin();
+  const win = auth.windows[0];
+  const probe = t.mock.fn(async () => ({ state: 'unknown', menuRevealed: true }));
+  auth.observe(probe);
+  win.webContents.emit('dom-ready');
+  await auth.runStatusTimer();
+  win.webContents.emit('did-navigate');
+  t.mock.timers.tick(300);
+  await flush();
+  assert.equal(probe.mock.callCount(), 1);
+  t.mock.timers.tick(200);
+  await flush();
+  assert.equal(probe.mock.callCount(), 2);
+  auth.closeLoginWindow();
+  await flush();
+  auth.openLogin();
+  t.mock.timers.tick(300);
+  await flush();
+  assert.equal(probe.mock.callCount(), 2);
+});
+
+test('autofill starts once per main-frame navigation and falls back to load completion', async (t) => {
+  const auth = authHarness(t);
+  const read = t.mock.method(auth.options.credentialStore, 'get');
+  auth.openLogin();
+  const contents = auth.windows[0].webContents;
+  contents.emit('dom-ready');
+  await flush();
+  assert.equal(read.mock.callCount(), 1);
+  contents.emit('did-start-navigation', { isMainFrame: false });
+  contents.emit('did-finish-load');
+  await flush();
+  assert.equal(read.mock.callCount(), 1);
+  contents.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false });
+  contents.emit('did-finish-load');
+  await flush();
+  assert.equal(read.mock.callCount(), 1);
+  contents.emit('did-navigate');
+  contents.emit('did-finish-load');
+  await flush();
+  assert.equal(read.mock.callCount(), 2);
+});
+
+test('a slow main-frame navigation invalidates a running menu recheck and suspends old-page polling', async (t) => {
+  const auth = authHarness(t);
+  auth.openLogin();
+  const win = auth.windows[0];
+  auth.observe(async () => ({ state: 'unknown', menuRevealed: true }));
+  win.webContents.emit('dom-ready');
+  await auth.runStatusTimer();
+
+  let finishRecheck;
+  auth.observe(() => new Promise((resolve) => { finishRecheck = resolve; }));
+  t.mock.timers.tick(300);
+  await flush();
+  win.webContents.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false });
+  finishRecheck('verified');
+  await flush();
+  const probe = t.mock.fn(async () => 'signed_out');
+  auth.observe(probe);
+  auth.tick();
+  await flush();
+  assert.equal(win.closeCalls, 0);
+  assert.equal(probe.mock.callCount(), 0);
+
+  win.webContents.emit('did-fail-load', {}, -3, 'ERR_ABORTED', win.url, true);
+  win.webContents.emit('did-stop-loading');
+  auth.tick();
+  await flush();
+  assert.equal(auth.events.at(-1).result.loginState, 'signed_out');
+
+  auth.observe(async () => 'verified');
+  win.webContents.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false });
+  win.webContents.emit('did-navigate');
+  win.webContents.emit('dom-ready');
+  await auth.runStatusTimer();
+  assert.equal(win.destroyed, true);
+});
+
+test('a stalled status check releases a manually closed window after 400 ms', async (t) => {
+  const auth = authHarness(t);
+  auth.openLogin();
+  auth.observe(() => new Promise(() => {}));
+  const win = auth.windows[0];
+  win.close();
+  t.mock.timers.tick(399);
+  await flush();
+  assert.equal(win.destroyed, false);
+  t.mock.timers.tick(1);
+  await flush();
+  assert.equal(win.destroyed, true);
+});
+
 test('an old verification result cannot close a replacement login window', async (t) => {
   const auth = authHarness(t);
   auth.openLogin();

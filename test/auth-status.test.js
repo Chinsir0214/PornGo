@@ -19,7 +19,7 @@ function control({ href = '', text = '', label = '', visible = true, rect, style
   };
 }
 
-function inspect(controls, headerControls = controls) {
+function inspect(controls, headerControls = controls, context = {}) {
   controls.forEach((node, index) => {
     if (!node.rect) node.rect = {
       left: 10, top: 10 + index * 30, right: 110, bottom: 30 + index * 30,
@@ -44,6 +44,7 @@ function inspect(controls, headerControls = controls) {
       contentVisibility: 'visible', overflowX: 'visible', overflowY: 'visible',
       ...node.style,
     }),
+    ...context,
   });
 }
 
@@ -112,7 +113,7 @@ test('revision gate rejects a completed older check after a newer check or logou
 });
 
 function accountMenuHarness({ delayed = false, navigationHref = null, inForm = false,
-  inHeader = true, anonymous = false } = {}) {
+  inHeader = true, anonymous = false, readyState = 'complete' } = {}) {
   let opened = false;
   let clicks = 0;
   let signedOut = anonymous;
@@ -136,7 +137,7 @@ function accountMenuHarness({ delayed = false, navigationHref = null, inForm = f
   const context = vm.createContext({
     window: { innerWidth: 400, innerHeight: 300 },
     document: {
-      readyState: 'complete', querySelectorAll: controls, querySelector: () => trigger,
+      readyState, querySelectorAll: controls, querySelector: () => trigger,
       elementFromPoint(x, y) {
         const found = controls().find((node) => (node === trigger || opened)
           && x >= node.rect.left && x < node.rect.right && y >= node.rect.top && y < node.rect.bottom);
@@ -147,7 +148,8 @@ function accountMenuHarness({ delayed = false, navigationHref = null, inForm = f
       visibility: 'visible', opacity: '1', contentVisibility: 'visible',
       overflowX: 'visible', overflowY: 'visible' }),
   });
-  const run = () => vm.runInContext(`(${inspectSiteLoginState.toString()})({revealAccountMenu:true})`, context);
+  const run = (options = {}) => vm.runInContext(
+    `(${inspectSiteLoginState.toString()})(${JSON.stringify({ revealAccountMenu: true, ...options })})`, context);
   return { run, clicks: () => clicks, reveal: () => { opened = true; },
     collapse: () => { opened = false; }, login: () => { signedOut = false; opened = false; } };
 }
@@ -161,6 +163,16 @@ test('a collapsed account menu is revealed once and asynchronously verified on t
   menu.reveal();
   assert.equal(menu.run(), 'verified');
   assert.equal(menu.clicks(), 1, 'an already open authenticated menu must stay open');
+});
+
+test('interactive documents report a menu click only on the probe that performs it', () => {
+  const menu = accountMenuHarness({ readyState: 'interactive', delayed: true });
+  const options = { detailed: true };
+  assert.deepEqual({ ...menu.run(options) }, { state: 'unknown', menuRevealed: true });
+  assert.deepEqual({ ...menu.run(options) }, { state: 'unknown', menuRevealed: false });
+  assert.equal(menu.clicks(), 1);
+  menu.reveal();
+  assert.deepEqual({ ...menu.run(options) }, { state: 'verified', menuRevealed: false });
 });
 
 test('AJAX login can reuse an anonymously probed header node and then confirm its new menu', () => {
@@ -183,5 +195,26 @@ test('account probing never clicks forms, navigation links, or controls outside 
 
 test('login controls outside the header are detected by the document scan', () => {
   assert.equal(inspect([control({ text: 'Sign in' })], []), 'signed_out');
+  assert.equal(inspect([control({ label: 'Log\tin' })], []), 'signed_out');
+  assert.equal(inspect([control({ text: 'Sign in', label: 'Account' })], []), 'signed_out');
   assert.equal(inspect([control({ text: 'View my profile' }), control({ text: 'Log out' })], []), 'verified');
+});
+
+test('visible sign-in text split by hidden child text prevents login confirmation', () => {
+  for (const [raw, rendered] of [['Sign icon in', 'Sign in'], ['登图标录', '登录']]) {
+    const signIn = { ...control({ text: raw }), innerText: rendered, childElementCount: 1 };
+    assert.equal(inspect([control({ text: 'View my profile' }), control({ text: '注销' }), signIn]), 'unknown');
+    assert.equal(inspect([signIn]), 'signed_out');
+  }
+});
+
+test('the document scan skips layout queries for thousands of unrelated controls', () => {
+  const unexpectedLayout = () => assert.fail('unrelated text triggered a layout query');
+  const controls = Array.from({ length: 2000 }, (_, index) => ({
+    ...control({ text: `Video ${index}` }),
+    childElementCount: index % 2,
+    getClientRects: unexpectedLayout,
+    getBoundingClientRect: unexpectedLayout,
+  }));
+  assert.equal(inspect(controls, [], { getComputedStyle: unexpectedLayout }), 'unknown');
 });
