@@ -10,6 +10,7 @@
     for (const dispose of disposers.splice(0)) if (typeof dispose === 'function') dispose();
   }, { once: true });
   const elements = {
+    root: document.querySelector('html'),
     appHeader: document.querySelector('.app-header'),
     mainColumn: document.querySelector('.main-column'),
     windowMinimize: document.getElementById('window-minimize'),
@@ -19,6 +20,7 @@
     sessionLabel: document.getElementById('session-label'),
     sessionSummary: document.getElementById('session-summary'),
     loginButton: document.getElementById('login-button'),
+    themeToggle: document.getElementById('theme-toggle'),
     loginCardButton: document.getElementById('login-card-button'),
     loginHelp: document.getElementById('login-help'),
     logoutButton: document.getElementById('logout-button'),
@@ -127,7 +129,30 @@
   let parseAuthState = '';
   const finishedTaskIds = [];
   const concurrencySettingsKey = 'porngo.downloadConcurrency';
+  const themeKey = 'porngo.theme';
   const urlHelpText = '支持 Pornhub 视频、片单和明星视频页（HTTP/HTTPS）';
+
+  function setCreamTheme(enabled) {
+    if (enabled) elements.root.dataset.theme = 'cream';
+    else delete elements.root.dataset.theme;
+    elements.themeToggle.setAttribute('aria-pressed', String(enabled));
+    elements.themeToggle.setAttribute('title', enabled ? '切换为经典深紫主题' : '切换为奶白主题');
+  }
+
+  try {
+    if (window.localStorage.getItem(themeKey) === 'cream') setCreamTheme(true);
+  } catch {
+    // The initial HTML uses the classic theme when preferences are unavailable.
+  }
+  elements.themeToggle.addEventListener('click', () => {
+    const enabled = elements.root.dataset.theme !== 'cream';
+    setCreamTheme(enabled);
+    try {
+      window.localStorage.setItem(themeKey, enabled ? 'cream' : 'classic');
+    } catch {
+      // The selected theme remains active for this window.
+    }
+  });
 
   function configureConcurrency(options) {
     const selectors = [

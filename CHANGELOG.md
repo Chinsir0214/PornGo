@@ -4,6 +4,7 @@
 
 ### 中文
 
+- 顶栏新增「奶白主题」开关，可在经典深紫与奶白淡彩磁贴之间切换。应用会在本机记住选择，下次打开时恢复。
 - 调整工作区磁贴、提示和按钮的配色，提高文字对比度，并让禁用操作和已确认的登录状态更容易辨认。
 - 滚动工作区时，窗口控件固定在顶栏。宽屏布局限制内容宽度，窄屏和高倍缩放下调整标题与目录按钮。Windows 对比度主题下保留磁贴边界、控件和状态标记。
 - 通知横跨工作区，并用图标标明结果。解析失败的网址和不可用的保存目录会就地标记。账户卡新增登录入口，并区分清除会话、删除密码和辅助操作。
@@ -12,6 +13,7 @@
 
 ### English
 
+- Added a Cream theme toggle to the title bar. Switch between the classic deep-purple tiles and a warm, light palette. The app remembers the choice on this device.
 - Updated tile, notice and button colors to improve text contrast and distinguish disabled actions and verified sign-in status.
 - Window controls stay in the header as the workspace scrolls. Wide windows cap the content width, while headings and folder controls adapt to narrow or zoomed views. Tiles, controls and status markers remain visible in Windows contrast themes.
 - Notices span the workspace and include status icons. Parse errors mark the URL field, and rejected download paths mark the destination. The account tile now has its own sign-in button and distinguishes clearing the session or deleting a password from other actions.
