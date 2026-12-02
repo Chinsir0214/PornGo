@@ -66,6 +66,7 @@ rounded:
   DEFAULT: "0px"
 spacing:
   tile-gap: "10px"
+  workspace-max-width: "1180px"
   page-gutter: "clamp(22px, 3vw, 38px)"
   titlebar-height: "54px"
   header-height: "var(--titlebar-height)"
@@ -107,15 +108,17 @@ Segoe UI supplies the light Windows-style display headings; Microsoft YaHei UI a
 
 ## Layout
 
-The desktop divides the work and account/progress columns in a 3:2 ratio with a 10px tile gap. The dark 54px application header is also the draggable window titlebar, with native-sized window actions at its right edge. The default window is 1060 × 780 and the minimum is 980 × 780. Tile padding and the live tile are compact so the workflow retains its sequence in the available height. Once content is parsed, the introductory panel gives way to the full content and quality controls.
+The draggable 54px titlebar spans the window above the scrolling workspace. The scroll track runs along the window’s right edge below the close button. The workspace centers the two columns within 1180px including gutters and divides them in a 3:2 ratio with a 10px tile gap. Rows align to the top. At the default 1060 × 780 and minimum 980 × 780 sizes, the download button fits in the first screen for an idle workspace or a parsed video with a single-line notice. After parsing, the introductory panel gives way to the content and quality controls, and the three workflow tiles use 10px vertical padding.
 
 Live video rows place the title, speed, and time remaining on one line when their content fits. The timing metrics move below the title in narrow cards. Download history and failed items appear below the work and status columns, sharing the row when both have enough space. Long lists scroll within their tiles, and long titles, paths, and messages wrap. At narrower viewports the account and progress tiles move below the workflow and stack when the available width can no longer fit both.
 
 The compact download-concurrency tile appears after parsing in the space released by the introduction. Its two native selectors independently control fragment concurrency for one video and video concurrency for batches. Both default to one connection or worker so comparisons begin from the original behavior. The video selector is disabled for a single video; the fragment selector remains available for every content type.
 
+Below 641 CSS pixels, a divider separates the two-row titlebar from the workspace. At 560 CSS pixels and below, the introduction title scales between 30px and 36px, and the folder button spans its column. Concurrency labels leave room for the selector’s keyboard focus ring.
+
 ## Elevation & Depth
 
-Static tiles have no border, radius, or shadow. Color and placement establish hierarchy. Only the modal dialog casts a shadow to distinguish its blocking layer.
+Static tiles use color and placement to establish hierarchy. Only the modal dialog casts a shadow. In Windows contrast themes, tiles, fields, buttons and dialogs have explicit system-color borders. The play mark uses CanvasText, confirmed session dots use Highlight, and invalid fields have a double bottom border. Disabled field and button borders use GrayText.
 
 ## Shapes
 

@@ -408,7 +408,9 @@
     elements.windowMaximize.addEventListener('click', () => api.toggleMaximizeWindow().then(setWindowState).catch(() => {}));
     elements.windowClose.addEventListener('click', () => api.closeWindow().catch(() => {}));
     elements.appHeader.addEventListener('dblclick', (event) => {
-      if (event.target.closest('button, .header-actions, .window-controls')) return;
+      for (let node = event.target; node && node !== elements.appHeader; node = node.parentElement) {
+        if (node.matches?.('button') || node.matches?.('.header-actions') || node.matches?.('.window-controls')) return;
+      }
       api.toggleMaximizeWindow().then(setWindowState).catch(() => {});
     });
   }

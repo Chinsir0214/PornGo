@@ -21,13 +21,12 @@ test('titlebar controls invoke window channels and reflect native maximize chang
       default: throw new Error(`Unexpected IPC channel: ${channel}`);
     }
   });
-  const { element, document } = createRendererHarness(api);
+  const { element } = createRendererHarness(api);
   await new Promise(setImmediate);
 
   const minimize = element('window-minimize');
   const maximize = element('window-maximize');
   const close = element('window-close');
-  const header = document.querySelector('.app-header');
   assert.equal(maximize.getAttribute('aria-label'), '最大化窗口');
 
   await minimize.dispatch('click');
@@ -42,16 +41,6 @@ test('titlebar controls invoke window channels and reflect native maximize chang
   assert.equal(maximize.getAttribute('aria-label'), '最大化窗口');
   assert.equal(maximize.classList.contains('is-maximized'), false);
 
-  const toggleCount = calls.filter(([channel]) => channel === 'window:toggle-maximize').length;
-  header.dispatch('dblclick', { target: { closest: () => null } });
-  await new Promise(setImmediate);
-  assert.equal(calls.filter(([channel]) => channel === 'window:toggle-maximize').length, toggleCount + 1);
-  assert.equal(maximize.getAttribute('aria-label'), '还原窗口');
-
-  header.dispatch('dblclick', { target: { closest: () => ({}) } });
-  await new Promise(setImmediate);
-  assert.equal(calls.filter(([channel]) => channel === 'window:toggle-maximize').length, toggleCount + 1);
-
   maximized = false;
   emit('window:state', { maximized: false });
   assert.equal(maximize.getAttribute('aria-label'), '最大化窗口');
@@ -59,6 +48,32 @@ test('titlebar controls invoke window channels and reflect native maximize chang
 
   await close.dispatch('click');
   assert.equal(calls.at(-1)[0], 'window:close');
+});
+
+test('double-clicks toggle the draggable titlebar and skip action groups, buttons and nested icons', async () => {
+  let toggles = 0;
+  const { document, element } = createRendererHarness({
+    windowState: async () => ({ maximized: false }),
+    onWindowState() {},
+    toggleMaximizeWindow: async () => ({ maximized: ++toggles % 2 === 1 }),
+  });
+  const header = document.querySelector('.app-header');
+  const brand = header.querySelector('.brand');
+  await header.dispatch('dblclick');
+  assert.equal(toggles, 1);
+  await brand.querySelector('span').dispatch('dblclick', { bubbles: true });
+  assert.equal(toggles, 2);
+
+  const extraButton = document.createElement('button');
+  const extraIcon = document.createElement('span');
+  extraButton.append(extraIcon);
+  header.append(extraButton);
+  for (const target of [header.querySelector('.header-actions'), element('session-label'),
+    header.querySelector('.window-controls'), element('window-maximize'),
+    element('window-close').querySelector('use'), extraButton, extraIcon]) {
+    await target.dispatch('dblclick', { bubbles: true });
+    assert.equal(toggles, 2);
+  }
 });
 
 test('preload subscriptions forward payloads and remove their own handlers', () => {
