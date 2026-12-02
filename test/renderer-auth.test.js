@@ -54,7 +54,46 @@ test('automatic login closure before the open IPC reply keeps the confirmed stat
   resolveOpen({ windowOpen: true, revision: 1 });
   await opening;
   assert.equal(element('login-button').textContent, '内嵌网页登录');
+  assert.equal(element('login-card-button').textContent, '内嵌网页登录');
   assert.equal(element('session-label').textContent, '最近确认登录');
   assert.equal(element('session-summary').textContent, '最近确认登录');
   assert.match(element('notice-message').textContent, /最近确认过登录/);
+});
+
+test('both login entry points share the busy and open states and announce the result', async () => {
+  let resolveOpen;
+  const { element } = createRendererHarness({
+    openLogin: () => new Promise((resolve) => { resolveOpen = resolve; }),
+  });
+  await new Promise(setImmediate);
+  const header = element('login-button');
+  const card = element('login-card-button');
+  const opening = card.dispatch('click');
+  for (const button of [header, card]) {
+    assert.equal(button.disabled, true);
+    assert.equal(button.getAttribute('aria-busy'), 'true');
+    assert.equal(button.textContent, '正在打开…');
+  }
+  resolveOpen({ windowOpen: true, revision: 1 });
+  await opening;
+  for (const button of [header, card]) {
+    assert.equal(button.disabled, false);
+    assert.equal(button.getAttribute('aria-busy'), 'false');
+    assert.equal(button.textContent, '显示登录窗口');
+  }
+  const notice = element('notice');
+  assert.equal(notice.parentElement.children[0], notice);
+  assert.equal(notice.getAttribute('role'), 'status');
+  assert.equal(element('notice-icon-use').getAttribute('href'), '#icon-notice-info');
+  await element('notice-close').dispatch('click');
+  assert.equal(notice.classList.contains('sr-only'), true);
+  assert.equal(element('notice-close').hidden, true);
+});
+
+test('both login entry points are unavailable when the desktop service is missing', () => {
+  const { element } = createRendererHarness({ sessionStatus: undefined });
+  assert.equal(element('login-button').disabled, true);
+  assert.equal(element('login-card-button').disabled, true);
+  assert.equal(element('notice').getAttribute('role'), 'alert');
+  assert.equal(element('notice-icon-use').getAttribute('href'), '#icon-notice-error');
 });

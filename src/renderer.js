@@ -19,6 +19,7 @@
     sessionLabel: document.getElementById('session-label'),
     sessionSummary: document.getElementById('session-summary'),
     loginButton: document.getElementById('login-button'),
+    loginCardButton: document.getElementById('login-card-button'),
     loginHelp: document.getElementById('login-help'),
     logoutButton: document.getElementById('logout-button'),
     credentialsRefresh: document.getElementById('credentials-refresh'),
@@ -30,6 +31,7 @@
     clearSessionConfirm: document.getElementById('clear-session-confirm'),
     deleteCredentialsCancel: document.getElementById('delete-credentials-cancel'),
     notice: document.getElementById('notice'),
+    noticeIcon: document.getElementById('notice-icon-use'),
     noticeMessage: document.getElementById('notice-message'),
     noticeClose: document.getElementById('notice-close'),
     parseForm: document.getElementById('parse-form'),
@@ -56,7 +58,7 @@
     fragmentConcurrency: document.getElementById('fragment-concurrency'),
     videoConcurrency: document.getElementById('video-concurrency'),
     directoryButton: document.getElementById('directory-button'),
-    directoryPath: document.querySelector('.directory-path'),
+    directoryPath: document.getElementById('directory-path'),
     directoryLabel: document.getElementById('directory-label'),
     downloadButton: document.getElementById('download-button'),
     downloadLabel: document.getElementById('download-label'),
@@ -416,10 +418,11 @@
   }
 
   function showNotice(message, kind = 'info') {
-    elements.noticeMessage.textContent = String(message);
     elements.notice.dataset.kind = kind;
     elements.notice.setAttribute('role', kind === 'error' ? 'alert' : 'status');
     elements.notice.setAttribute('aria-live', kind === 'error' ? 'assertive' : 'polite');
+    elements.noticeIcon.setAttribute('href', '#icon-notice-' + kind);
+    elements.noticeMessage.textContent = String(message);
     elements.noticeClose.disabled = false;
     elements.noticeClose.hidden = false;
     elements.notice.classList.remove('sr-only');
@@ -465,11 +468,13 @@
 
   function updateAuthControls() {
     const downloadWork = hasDownloadWork();
-    elements.loginButton.disabled = loginBusy || downloadWork;
-    elements.loginButton.textContent = loginBusy ? '正在打开…'
-      : loginWindowOpen ? '显示登录窗口' : '内嵌网页登录';
-    elements.loginButton.classList.toggle('is-busy', loginBusy);
-    elements.loginButton.setAttribute('aria-busy', String(loginBusy));
+    const loginLabel = loginBusy ? '正在打开…' : loginWindowOpen ? '显示登录窗口' : '内嵌网页登录';
+    for (const button of [elements.loginButton, elements.loginCardButton]) {
+      button.disabled = loginBusy || downloadWork;
+      button.textContent = loginLabel;
+      button.classList.toggle('is-busy', loginBusy);
+      button.setAttribute('aria-busy', String(loginBusy));
+    }
     elements.logoutButton.disabled = loginBusy || downloadWork;
     const credentialsLocked = !credentialsReady || credentialsBusy || loginBusy || downloadWork;
     elements.credentialsSave.disabled = credentialsLocked || !credentialsAvailable || !loginWindowOpen;
@@ -1014,7 +1019,12 @@
       if (typeof resource.snapshotId !== 'string' || !resource.snapshotId) throw new Error('无法识别解析结果，请重新解析。');
       showResource(resource);
     } catch (error) {
-      if (generation === parseGeneration) showNotice(`解析失败：${errorMessage(error)}`, 'error');
+      if (generation === parseGeneration) {
+        const message = errorMessage(error);
+        elements.urlInput.setAttribute('aria-invalid', 'true');
+        elements.urlHelp.textContent = message;
+        showNotice(`解析失败：${message}`, 'error');
+      }
     } finally {
       if (generation === parseGeneration) {
         parsing = false;
@@ -1024,18 +1034,21 @@
     }
   }
 
+  function setDirectory(selected) {
+    directory = selected;
+    elements.directoryLabel.textContent = selected;
+    elements.directoryLabel.title = selected;
+    elements.directoryPath.classList.add('has-value');
+    delete elements.directoryPath.dataset.invalid;
+  }
+
   async function selectDirectory() {
     if (!api || directoryLoading || selectingDirectory) return;
     selectingDirectory = true;
     updateDownloadControls();
     try {
       const selected = await api.selectDirectory();
-      if (typeof selected === 'string' && selected.trim()) {
-        directory = selected;
-        elements.directoryLabel.textContent = selected;
-        elements.directoryLabel.title = selected;
-        elements.directoryPath.classList.add('has-value');
-      }
+      if (typeof selected === 'string' && selected.trim()) setDirectory(selected);
     } catch (error) {
       showNotice(`选择文件夹失败：${errorMessage(error)}`, 'error');
     } finally {
@@ -1083,6 +1096,7 @@
 
   async function submitDownload(request, resource, retry = false) {
     const wasIdle = !hasDownloadWork();
+    if (!retry) delete elements.directoryPath.dataset.invalid;
     submittingDownload = true;
     hideNotice();
     if (wasIdle) {
@@ -1105,10 +1119,13 @@
       }
       for (const event of earlyEvents) onDownloadEvent(event);
     } catch (error) {
-      if (wasIdle && !activeTaskId && queuedTasks.length === 0) {
-        setProgress(0, '启动失败', errorMessage(error));
+      const message = errorMessage(error);
+      if (!retry && request.directory === directory && /保存目录|下载路径|目录/.test(message)) {
+        elements.directoryPath.dataset.invalid = 'true';
       }
-      showNotice('下载失败：' + errorMessage(error), 'error');
+      const startupFailed = wasIdle && !activeTaskId && queuedTasks.length === 0;
+      if (startupFailed) setProgress(0, '启动失败', message);
+      showNotice((startupFailed ? '启动失败：' : '加入下载队列失败：') + message, 'error');
     } finally {
       submittingDownload = false;
       pendingDownloadEvents = [];
@@ -1302,6 +1319,7 @@
 
   elements.noticeClose.addEventListener('click', hideNotice);
   elements.loginButton.addEventListener('click', openLogin);
+  elements.loginCardButton.addEventListener('click', openLogin);
   elements.credentialsRefresh.addEventListener('click', refreshCredentials);
   elements.credentialsSave.addEventListener('click', () => changeCredentials('save'));
   elements.credentialsFill.addEventListener('click', () => changeCredentials('fill'));
@@ -1356,6 +1374,7 @@
     elements.sessionSummary.textContent = '服务不可用';
     showNotice('无法连接到桌面服务，请重新启动应用。', 'error');
     elements.loginButton.disabled = true;
+    elements.loginCardButton.disabled = true;
     elements.parseButton.disabled = true;
     elements.directoryButton.disabled = true;
     return;
@@ -1383,10 +1402,7 @@
   elements.directoryLabel.textContent = '正在读取保存目录…';
   api.getDirectory().then((selected) => {
     if (typeof selected !== 'string' || !selected.trim()) throw new Error('没有可用的默认保存目录。');
-    directory = selected;
-    elements.directoryLabel.textContent = selected;
-    elements.directoryLabel.title = selected;
-    elements.directoryPath.classList.add('has-value');
+    setDirectory(selected);
   }).catch((error) => {
     elements.directoryLabel.textContent = '请选择保存目录';
     elements.directoryLabel.title = '';

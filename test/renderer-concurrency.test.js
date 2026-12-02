@@ -44,10 +44,14 @@ test('renderer delegates URL validation and keeps batch concurrency when editing
   await submit();
   assert.deepEqual(parsedUrls, [invalidHost]);
   assert.match(element('notice-message').textContent, /解析失败：仅支持 Pornhub/);
+  assert.equal(element('video-url').getAttribute('aria-invalid'), 'true');
+  assert.match(element('url-help').textContent, /仅支持 Pornhub/);
   assert.equal(element('download-button').disabled, true);
 
   const defaultPort = 'http://de.pornhub.com:80/view_video.php?viewkey=example';
   element('video-url').value = defaultPort;
+  await element('video-url').dispatch('input');
+  assert.equal(element('video-url').getAttribute('aria-invalid'), null);
   await submit();
   assert.deepEqual(parsedUrls, [invalidHost, defaultPort]);
   assert.match(element('notice-message').textContent, /解析失败：链接格式无效/);
@@ -61,6 +65,7 @@ test('renderer delegates URL validation and keeps batch concurrency when editing
 
   networkFailure = false;
   await submit();
+  assert.equal(element('video-url').getAttribute('aria-invalid'), null);
   assert.equal(parsedUrls.at(-1), url);
   assert.equal(element('video-concurrency').value, '1');
   assert.equal(element('video-concurrency').disabled, true);
@@ -77,6 +82,68 @@ test('renderer delegates URL validation and keeps batch concurrency when editing
   await submit();
   assert.equal(element('video-concurrency').disabled, false);
   assert.equal(element('video-concurrency').value, '2');
+});
+
+test('a failed parse for a previous URL cannot mark the edited field invalid', async () => {
+  let rejectParse;
+  const { element } = createRendererHarness({
+    parse: () => new Promise((_resolve, reject) => { rejectParse = reject; }),
+  });
+  const input = element('video-url');
+  input.value = 'https://www.pornhub.com/playlist/123';
+  const previous = element('parse-form').dispatch('submit');
+  input.value = 'https://www.pornhub.com/playlist/456';
+  await input.dispatch('input');
+  rejectParse(new Error('连接超时'));
+  await previous;
+  assert.equal(input.getAttribute('aria-invalid'), null);
+  assert.equal(element('notice-message').textContent, '');
+});
+
+test('directory feedback follows the submitted path and clears on reselection or resubmission', async () => {
+  let rejectDownload;
+  let selection = null;
+  const { element } = createRendererHarness({
+    parse: async () => ({ kind: 'video', title: 'Video', snapshotId: 'snapshot', formats: [{ id: 'best' }] }),
+    selectDirectory: async () => selection,
+    download: () => new Promise((_resolve, reject) => { rejectDownload = reject; }),
+  });
+  await new Promise(setImmediate);
+  element('video-url').value = 'https://www.pornhub.com/view_video.php?viewkey=video1';
+  await element('parse-form').dispatch('submit');
+  const path = element('directory-path');
+  const submit = () => element('download-button').dispatch('click');
+  const choose = () => element('directory-button').dispatch('click');
+
+  const first = submit();
+  rejectDownload(new Error('保存目录过长'));
+  await first;
+  assert.equal(path.dataset.invalid, 'true');
+  assert.equal(path.getAttribute('aria-invalid'), null);
+  await choose();
+  assert.equal(path.dataset.invalid, 'true', 'cancelled folder selection preserves the marker');
+
+  const second = submit();
+  assert.equal(path.dataset.invalid, undefined);
+  rejectDownload(new Error('下载路径过长'));
+  await second;
+  assert.equal(path.dataset.invalid, 'true');
+  selection = 'C:/Short';
+  await choose();
+  assert.equal(path.dataset.invalid, undefined);
+
+  const previous = submit();
+  selection = 'C:/Videos';
+  await choose();
+  rejectDownload(new Error('旧目录不可用'));
+  await previous;
+  assert.equal(path.dataset.invalid, undefined);
+
+  const unrelated = submit();
+  rejectDownload(new Error('连接超时'));
+  await unrelated;
+  assert.equal(path.dataset.invalid, undefined);
+  assert.match(element('notice-message').textContent, /启动失败：连接超时/);
 });
 
 test('startup uses the default concurrency options when IPC rejects', async () => {

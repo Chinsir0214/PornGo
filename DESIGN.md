@@ -140,6 +140,12 @@ This release is a single-screen workflow. The numbered tiles reflect its real se
 
 ### Forms and overlays
 
+The workspace opens a full-width status banner above both columns. A one-line banner is 40px tall with a 16px status icon and a 32px dismiss target. Information, success, and error each have a distinct symbol. Errors use an assertive announcement. The hidden live region stays outside the grid flow.
+
+An unsuccessful parse marks the URL field with an amber underline and associates its error text with the field. Editing or resubmitting clears the mark. A rejected download directory receives the same underline until the user chooses a directory or submits again. Retrying an earlier batch uses that batch's saved directory.
+
+The account tile and titlebar both open the embedded login window and share busy, disabled, and open-window states. The two destructive text actions in the account tile have a bottom border when enabled. Filling credentials and refreshing their status use plain text buttons.
+
 The URL input has a visible clear control when populated. The quality selector keeps its native Windows popup because this desktop application accepts platform-owned option geometry. The app-owned session dialog uses the native HTML dialog's focus containment and Escape behavior, styled with a deep violet surface and a fine light border.
 
 ### Iconography
