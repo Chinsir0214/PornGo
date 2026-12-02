@@ -1,5 +1,6 @@
 :root {
   color-scheme: dark;
+  --progress-error-fill: #e05a6d;
   --canvas: #21194d;
   --canvas-deep: #18123c;
   --blue: #076aa8;
@@ -325,6 +326,17 @@ button:disabled { cursor: not-allowed; opacity: .56; }
   .progress-card[data-outcome="cancelled"] #progress-percent { color: var(--cancelled-text); }
 }
 .progress-item, .queue-status { color: var(--white); font-size: 11px; font-weight: 600; line-height: 1.5; }
+@media (forced-colors: none) {
+  .progress-card:is([data-state="retrying"], [data-outcome="partial"]) .progress-fill { background: var(--amber); }
+  .progress-card:is([data-state="retrying"], [data-outcome="partial"]) #progress-status { color: var(--progress-highlight); }
+  .progress-card[data-outcome="failed"] .progress-fill { background: var(--progress-error-fill); }
+  .progress-card[data-outcome="failed"] #progress-status {
+    padding: 2px 6px; color: var(--white); background: var(--notice-error-surface);
+  }
+  .progress-card[data-outcome="failed"]:has(.progress-track[aria-valuenow="0"]) #progress-percent {
+    font-size: 18px; color: var(--progress-text);
+  }
+}
 .progress-item, .progress-detail { margin: 0; overflow-wrap: anywhere; }
 .download-list { display: grid; gap: 1px; background: #ffffff40; }
 .download-list-row { padding-inline: 9px; color: var(--white); background: var(--download-blue); font-size: 11px; line-height: 1.45; }
@@ -342,13 +354,14 @@ button:disabled { cursor: not-allowed; opacity: .56; }
 .queue-toggle[aria-expanded="true"] .queue-toggle-icon { transform: rotate(180deg); }
 .queue-list { max-block-size: 13rem; overflow: auto; }
 .queue-row { display: flex; min-width: 0; align-items: center; justify-content: space-between; gap: 10px; padding-block: 9px; }
-.queue-row-title { min-width: 0; overflow-wrap: anywhere; }
+.queue-row-title { min-width: 0; font-size: 12px; font-weight: 600; overflow-wrap: anywhere; }
 .queue-row-remove { flex: none; min-height: 28px; padding: 4px 10px; font-size: 11px; }
 .queue-row-remove[aria-disabled="true"] { opacity: .65; cursor: wait; }
 .queue-row:has(.download-task-details) { display: grid; grid-template-columns: minmax(0, 1fr) auto; row-gap: 4px; }
 .queue-row .download-task-details { grid-column: 1 / -1; }
-.queue-row .download-task-details summary { padding-inline: 0; }
-.queue-row .download-task-details .download-task-items { margin-inline: 0; }
+.queue-row .download-task-details summary { padding-inline: 0; color: var(--progress-text); }
+.queue-row .download-task-title { font-size: 11px; font-weight: 400; }
+.queue-row .download-task-items { margin-inline: 0; padding-inline-start: 10px; border-inline-start: 2px solid var(--divider-subtle); }
 .download-records { grid-column: 1 / -1; display: none; }
 .download-records:has(> :not([hidden])) {
   display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr)); align-items: start; gap: var(--tile-gap);
@@ -356,25 +369,36 @@ button:disabled { cursor: not-allowed; opacity: .56; }
 .download-task-history { background: var(--download-blue); }
 .download-task-list, .download-task-items { margin: 0; padding: 0; list-style: none; }
 .download-task-list, .failed-batches { max-block-size: 20rem; overflow: auto; }
-.download-task-list > li + li { border-top: 1px solid var(--queue-divider); }
+.download-task-list { display: grid; gap: 6px; }
 .download-task-list > li { background: var(--history-row-surface); }
 .download-task-details { min-width: 0; color: var(--white); font-size: 11px; line-height: 1.5; }
-.download-task-details summary { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; row-gap: 4px; padding: 8px 10px; cursor: pointer; overflow-wrap: anywhere; list-style: none; }
+.download-task-details summary { display: grid; grid-template-columns: minmax(0, 1fr) fit-content(56%); align-items: start; gap: 6px; padding: 8px 10px; cursor: pointer; overflow-wrap: anywhere; list-style: none; }
 .download-task-details summary::-webkit-details-marker { display: none; }
 .download-task-details summary:focus-visible { outline-offset: -2px; }
-.download-task-title { min-width: 0; flex: 1 1 220px; font-weight: 600; }
+.download-task-title { min-width: 0; font-size: 12px; font-weight: 600; }
+.download-task-meta { display: flex; align-items: start; gap: 6px; min-width: 0; }
+.download-task-meta .download-task-summary-icon { margin-block-start: 3px; }
 .download-task-summary-icon { flex: none; transition: transform .15s ease; }
 .download-task-details[open] .download-task-summary-icon { transform: rotate(180deg); }
 .download-task-status, .download-task-file { display: block; color: var(--progress-text); overflow-wrap: anywhere; }
-.download-task-status { flex: 0 1 auto; font-variant-numeric: tabular-nums; }
-.download-task-status:is([data-state="retry"], [data-state="failed"], [data-state="partial"]),
+.download-task-status { min-width: 0; justify-self: end; font-variant-numeric: tabular-nums; }
+.download-task-status[data-state] { padding: 1px 5px; border-radius: 0; }
+.download-task-status[data-state="completed"] { background: var(--notice-success-surface); color: var(--white); }
+.download-task-status:is([data-state="retry"], [data-state="partial"]) { background: var(--amber); color: var(--notice-info-text); }
+.download-task-status[data-state="failed"] { background: var(--notice-error-surface); color: var(--white); }
+.download-task-status:is([data-state="cancelled"], [data-state="queued"]) { background: var(--subtle-action-fill); }
 .download-task-error { color: var(--account-text); overflow-wrap: anywhere; }
 .download-task-details > .download-task-error { margin: 0 10px 8px; }
 .download-task-items { margin: 0 10px 7px; }
 .download-task-items > li { display: grid; grid-template-columns: minmax(0, 1fr) fit-content(52%); align-items: baseline; gap: 3px 12px; padding: 7px 0; border-top: 1px solid var(--divider-subtle); }
 .download-task-items strong, .download-task-items .download-task-error { display: block; overflow-wrap: anywhere; }
 .download-task-items :is(progress, .download-task-file, .download-task-error) { grid-column: 1 / -1; }
-.download-task-items progress { display: block; width: 100%; height: 6px; margin: 1px 0; accent-color: var(--white); }
+.download-task-items progress { display: block; width: 100%; height: 6px; margin: 1px 0; appearance: none; border: 0; border-radius: 0; }
+.download-task-items progress::-webkit-progress-bar { border-radius: 0; background: var(--divider-subtle); }
+.download-task-items progress::-webkit-progress-value { border-radius: 0; background: var(--white); }
+@media (forced-colors: active) {
+  .download-task-items progress { appearance: auto; }
+}
 .failed-downloads { background: var(--failed-surface); }
 .failed-help, .failed-batch-context, .failed-item strong, .failed-item-error { font-size: 11px; }
 .failed-help, .failed-batch-context, .failed-batch h3, .failed-item strong, .failed-item-error { line-height: 1.5; overflow-wrap: anywhere; }

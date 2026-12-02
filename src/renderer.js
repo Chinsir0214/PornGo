@@ -251,7 +251,10 @@
     const status = document.createElement('span');
     status.className = 'download-task-status';
     const disclosure = createIcon('chevron-down', 'download-task-summary-icon');
-    summary.append(title, status, disclosure);
+    const meta = document.createElement('span');
+    meta.className = 'download-task-meta';
+    meta.append(status, disclosure);
+    summary.append(title, meta);
     const error = document.createElement('p');
     error.className = 'download-task-error';
     error.hidden = true;
@@ -320,7 +323,8 @@
       count > 0 ? `${count} 条` : '', showPercent ? `${Math.round(task.percent)}%` : '',
       task.counts].filter(Boolean).join(' · '));
     setText(view.error, task.error || '');
-    view.error.hidden = !task.error;
+    view.error.hidden = !task.error || (task.state !== 'cancelled'
+      && Array.from(task.items.values()).some((item) => item.error === task.error));
   }
 
   function addTaskToHistory(task) {
@@ -462,7 +466,12 @@
     elements.cancelButton.hidden = !activeTaskId && !cancelling;
     elements.cancelButton.disabled = !activeTaskId || cancelling;
     elements.cancelButton.textContent = cancelling ? '正在取消…' : '取消下载';
-    elements.progressCard.dataset.state = downloadWork ? 'running'
+    updateProgressCardState();
+  }
+
+  function updateProgressCardState() {
+    const retrying = activeTaskId && !cancelling && downloadTasks.get(activeTaskId)?.state === 'retry';
+    elements.progressCard.dataset.state = retrying ? 'retrying' : hasDownloadWork() ? 'running'
       : elements.progressContent.hidden ? 'idle' : 'finished';
   }
 
@@ -1100,6 +1109,7 @@
     submittingDownload = true;
     hideNotice();
     if (wasIdle) {
+      delete elements.progressCard.dataset.outcome;
       setProgress(0, '准备下载', '正在创建下载任务…');
       setProgressItem();
     }
@@ -1124,7 +1134,10 @@
         elements.directoryPath.dataset.invalid = 'true';
       }
       const startupFailed = wasIdle && !activeTaskId && queuedTasks.length === 0;
-      if (startupFailed) setProgress(0, '启动失败', message);
+      if (startupFailed) {
+        elements.progressCard.dataset.outcome = 'failed';
+        setProgress(0, '启动失败', message);
+      }
       showNotice((startupFailed ? '启动失败：' : '加入下载队列失败：') + message, 'error');
     } finally {
       submittingDownload = false;
@@ -1272,6 +1285,7 @@
 
   function renderDownloadActivity(event) {
     const activeVideos = Array.isArray(event.activeVideos) ? event.activeVideos : [];
+    updateProgressCardState();
     renderActiveVideos(activeVideos);
     const activeCount = activeVideos.length;
     const parts = [

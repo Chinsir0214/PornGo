@@ -3,6 +3,7 @@ version: alpha
 name: "PornGo"
 description: "Win 8.1 inspired flat tile workspace for a single-screen Windows video downloader"
 colors:
+  progress-error-fill: "#e05a6d"
   canvas: "#21194d"
   canvas-deep: "#18123c"
   blue: "#076aa8"
@@ -159,6 +160,10 @@ Startup shows the workspace as soon as its first frame is ready, with a brief sl
 ### Content and data visualization
 
 Use direct Chinese verbs and useful status text. The download percentage is shown as a number and in a labeled progress bar. Failures say which action failed and preserve a retry path.
+
+Keep the active task's cancel action above the waiting queue. Show retry and partial progress in amber. Failed starts and downloads share a red status label, with a smaller percentage when progress is zero. Starting the next idle task clears the previous result.
+
+Queue titles lead their indented item lists. In history, square status badges and disclosure arrows share a column, while each title wraps separately. Expanded items show flat progress bars and individual errors. Keep distinct task errors and cancellation reasons at task level.
 
 ## Do's and Don'ts
 

@@ -265,6 +265,68 @@ test('a cancellation reply or error cannot modify the next active task', async (
   }
 });
 
+test('the progress tile tracks retry activity, terminal outcomes and a rejected start', async () => {
+  let rejectStart;
+  const harness = rendererHarness((_request, index) => index === 3
+    ? new Promise((_resolve, reject) => { rejectStart = reject; })
+    : { taskId: 'task-' + index });
+  const { element, emit, document } = harness;
+  const card = document.querySelector('.progress-card');
+  await new Promise(setImmediate);
+  await parse(harness, 'https://example.test/first');
+  await element('download-button').dispatch('click');
+  emit({ taskId: 'task-1', type: 'retry', activeVideos: [], retryCount: 1 });
+  assert.equal(card.dataset.state, 'retrying');
+  await parse(harness, 'https://example.test/second');
+  assert.equal(card.dataset.state, 'retrying');
+  emit({ taskId: 'task-1', type: 'progress', activeVideos: [{ itemIndex: 1 }] });
+  assert.equal(card.dataset.state, 'running');
+  assert.equal(element('progress-detail').textContent, '同时下载 1 条');
+  emit({ taskId: 'task-1', type: 'partial', completedCount: 2, failedCount: 1 });
+  assert.equal(card.dataset.state, 'finished');
+  assert.equal(card.dataset.outcome, 'partial');
+  await element('download-button').dispatch('click');
+  assert.equal(card.dataset.outcome, undefined);
+  emit({ taskId: 'task-2', type: 'failed', message: 'Network failure' });
+  assert.equal(card.dataset.outcome, 'failed');
+  const pending = element('download-button').dispatch('click');
+  assert.equal(card.dataset.outcome, undefined);
+  assert.equal(element('progress-status').textContent, '准备下载');
+  rejectStart(new Error('Could not create task'));
+  await pending;
+  assert.equal(card.dataset.outcome, 'failed');
+  assert.equal(card.dataset.state, 'finished');
+  assert.equal(element('progress-status').textContent, '启动失败');
+});
+
+test('task errors stay visible unless a failed item gives the same reason', async () => {
+  const harness = rendererHarness((_request, index) => ({
+    taskId: 'task-' + index, items: index === 4 ? [] : [{itemIndex: 1, title: 'Video'}],
+  }));
+  const { element, emit } = harness;
+  await new Promise(setImmediate);
+  await parse(harness, 'https://example.test/second');
+  async function finish(taskId, type, message) {
+    await element('download-button').dispatch('click');
+    emit({ taskId, type: 'progress', itemUpdate: {itemIndex: 1, state: 'failed', error: 'Item failure'} });
+    emit({ taskId, type, message });
+    const details = element('download-task-list').children.at(-1).querySelector('details');
+    details.open = true;
+    details.dispatch('toggle');
+    return details;
+  }
+  const duplicate = await finish('task-1', 'failed', 'Item failure');
+  assert.equal(duplicate.querySelector('.download-task-error').hidden, true);
+  assert.equal(duplicate.querySelector('li').querySelector('.download-task-error').textContent, 'Item failure');
+  for (const [id, type, message] of [
+    ['task-2', 'partial', 'Batch failure'], ['task-3', 'cancelled', 'Item failure'], ['task-4', 'failed', 'Item failure'],
+  ]) {
+    const error = (await finish(id, type, message)).querySelector('.download-task-error');
+    assert.equal(error.hidden, false);
+    assert.equal(error.textContent, message);
+  }
+});
+
 const failedSnapshot = (revision, items) => ({
   taskId: 'task-1', revision, title: 'First list', kind: 'playlist',
   directory: 'C:\\Original\\First list', formatId: 'h:720',
