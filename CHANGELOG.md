@@ -1,5 +1,17 @@
 # 更新日志 / Changelog
 
+## 1.0.1 — 2026-12-02
+
+### 中文
+
+- 优化 Windows 便携版（`portable.exe`）打包解包方式并裁剪无用 Chromium 语言包（保留 `zh-CN` 与 `en-US`），显著缩短便携版冷启动时间，同时减小安装版体积。
+- 优化内嵌登录浏览器响应速度：自动填充与登录态检测提前至 `dom-ready` 启动，展开账户菜单后 300ms 快速复检并自动关窗，减少全页布局回流，补充窗口标题加载提示并缩短手动关窗兜底等待。
+
+### English
+
+- Switched the Windows portable package (`portable.exe`) to streaming extraction and trimmed unused Chromium locales (`zh-CN` and `en-US` only), substantially speeding up portable cold start while shrinking the installer.
+- Sped up the embedded login browser by starting autofill and login-state checks on `dom-ready`, rechecking 300ms after expanding the account menu, avoiding full-page layout reflows, showing loading status in the window title, and shortening the manual close fallback timeout.
+
 ## 1.0.0 — 2026-12-02
 
 ### 中文

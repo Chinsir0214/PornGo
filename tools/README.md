@@ -27,6 +27,6 @@ npm run verify:tools
 
 若当前版本上游资源返回 404，可从发行版安装包提取已校验的工具文件：
 
-1. 下载并安装 Windows 安装版 `PornGo-1.0.0-setup.exe`。[PornGo v1.0.0](https://github.com/Chinsir0214/PornGo/releases/tag/v1.0.0)
+1. 下载并安装 Windows 安装版 `PornGo-1.0.1-setup.exe`。[PornGo v1.0.1](https://github.com/Chinsir0214/PornGo/releases/tag/v1.0.1)
 2. 将安装目录 `resources\tools` 中的 `yt-dlp.exe` 和 `ffmpeg.exe` 复制到仓库的 `tools` 目录。
 3. 在仓库根目录运行 `npm run verify:tools`。校验通过后即可运行 `npm start` 或继续打包。
