@@ -1,5 +1,23 @@
 # 更新日志 / Changelog
 
+## 未发布
+
+### 中文
+
+- 调整工作区磁贴、提示和按钮的配色，提高文字对比度，并让禁用操作和已确认的登录状态更容易辨认。
+- 滚动工作区时，窗口控件固定在顶栏。宽屏布局限制内容宽度，窄屏和高倍缩放下调整标题与目录按钮。Windows 对比度主题下保留磁贴边界、控件和状态标记。
+- 通知横跨工作区，并用图标标明结果。解析失败的网址和不可用的保存目录会就地标记。账户卡新增登录入口，并区分清除会话、删除密码和辅助操作。
+- 进度卡区分等待重试、部分完成与下载失败。取消按钮位于等待队列上方。任务历史显示状态徽标和分项进度，重复的错误原因只展示一次。
+- 明星视频和失败重试列表采用直角复选框。“未成功的项目”区分已排队项目，突出重新下载按钮。批次仅剩一项时移除全选。若焦点原在全选上，会转移至可用条目或进度状态。
+
+### English
+
+- Updated tile, notice and button colors to improve text contrast and distinguish disabled actions and verified sign-in status.
+- Window controls stay in the header as the workspace scrolls. Wide windows cap the content width, while headings and folder controls adapt to narrow or zoomed views. Tiles, controls and status markers remain visible in Windows contrast themes.
+- Notices span the workspace and include status icons. Parse errors mark the URL field, and rejected download paths mark the destination. The account tile now has its own sign-in button and distinguishes clearing the session or deleting a password from other actions.
+- The progress tile distinguishes retries, partial completion and failure. Cancel stays above the waiting queue. Task history shows status badges and per-item progress, with matching error messages shown once.
+- Performer selection and failed downloads use square checkboxes. The failed-items list marks queued retries and highlights the retry button. When only one item remains, Select all disappears. If it had keyboard focus, focus moves to an available item or the progress status.
+
 ## 0.9.8 — 2026-12-01
 
 ### 中文

@@ -528,6 +528,40 @@ test('rejected retry submission keeps selected failures available', async () => 
   assert.match(harness.element('notice-message').textContent, /folder missing/);
 });
 
+test('a shrinking failed batch unmounts select-all and focuses a remaining enabled item or progress', async () => {
+  const harness = rendererHarness((_request, index) => ({taskId: 'task-' + index, queued: index > 1}));
+  const { element, emit, document } = harness;
+  await new Promise(setImmediate);
+  await parse(harness, 'https://example.test/first');
+  for (let i = 0; i < 4; i++) await element('download-button').dispatch('click');
+  const finish = (revision, items) => emit({
+    type: 'failed', taskId: 'task-' + revision, failedBatch: failedSnapshot(revision, items),
+  });
+  finish(1, [{itemIndex: 1, pending: true}, {itemIndex: 2}]);
+  const group = failedGroup(harness);
+  const allLabel = group.querySelector('.failed-select-all');
+  assert.equal(group.querySelector('button').classList.contains('button-light'), true);
+  const all = allLabel.querySelector('input');
+  all.focus();
+  finish(2, [{itemIndex: 1}]);
+  const only = failedCheckbox(group, 0);
+  assert.equal(group.querySelector('.failed-select-all'), null);
+  assert.equal(group.querySelector('input'), only);
+  assert.equal(only.disabled, false);
+  assert.equal(document.activeElement, only);
+
+  finish(3, [{itemIndex: 1}, {itemIndex: 2}]);
+  assert.equal(group.querySelector('.failed-select-all'), allLabel);
+  assert.equal(group.children[group.children.indexOf(allLabel) + 1], group.querySelector('ul'));
+  assert.equal(document.activeElement, only);
+  all.focus();
+  finish(4, [{itemIndex: 1, pending: true}]);
+  assert.equal(group.querySelector('.failed-select-all'), null);
+  assert.equal(only.disabled, true);
+  assert.equal(group.querySelector('[data-testid="failed-item"]').dataset.pending, 'true');
+  assert.equal(document.activeElement, element('progress-status'));
+});
+
 test('download details preserve per-video updates before an IPC reply and when another task starts', async () => {
   let resolveFirst;
   const harness = rendererHarness((_request, index) => index === 1

@@ -165,6 +165,8 @@ Keep the active task's cancel action above the waiting queue. Show retry and par
 
 Queue titles lead their indented item lists. In history, square status badges and disclosure arrows share a column, while each title wraps separately. Expanded items show flat progress bars and individual errors. Keep distinct task errors and cancellation reasons at task level.
 
+Performer and retry selections use native checkboxes with a square white outline and a dark check or dash on amber. Windows forced colors uses the system checkbox. Pending retry rows dim and keep an explicit queue status. A divider separates each failure batch, and its white action retries the selected items. Show the select-all control for batches with at least two failed items. When it disappears, move keyboard focus to an available item or to the progress status.
+
 ## Do's and Don'ts
 
 - **Do:** Keep all new workflow surfaces in the flat tile language and update CSS tokens with this document.

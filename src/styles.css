@@ -256,7 +256,7 @@ button:disabled { cursor: not-allowed; opacity: .56; }
 .performer-selection-count { margin-top: 4px; font-size: 12px; font-weight: 600; }
 .performer-picker { min-width: 0; padding: 0; margin: 12px 0 0; border: 0; border-top: 1px solid var(--divider); }
 .performer-select-all, .performer-entry { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 6px; cursor: pointer; }
-.performer-picker input { flex: none; margin: 0; accent-color: var(--amber); }
+.performer-picker input { flex: none; margin: 0; }
 .performer-select-all { font-size: 12px; font-weight: 600; }
 .performer-entries { max-height: 240px; overflow-y: auto; }
 .performer-entry { border-top: 1px solid var(--divider-subtle); }
@@ -404,13 +404,35 @@ button:disabled { cursor: not-allowed; opacity: .56; }
 .failed-help, .failed-batch-context, .failed-batch h3, .failed-item strong, .failed-item-error { line-height: 1.5; overflow-wrap: anywhere; }
 .failed-help, .failed-batch-context, .failed-item-error { color: var(--account-text); }
 .failed-batches { --control-focus-offset: -2px; padding: 0; }
-.failed-batch + .failed-batch { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--divider); }
+.failed-batch { padding-top: 12px; border-top: 1px solid var(--divider); }
+.failed-batch + .failed-batch { margin-top: 16px; }
 .failed-batch h3 { margin: 0 0 6px; font-size: 13px; }
 .failed-batch-context { margin: 0 0 12px; }
-.failed-select-all { display: flex; gap: 8px; align-items: center; font-size: 11px; }
+.failed-select-all { display: flex; gap: 8px; align-items: center; min-height: 32px; font-size: 11px; cursor: pointer; }
 .failed-items { padding: 0; list-style: none; margin: 10px 0 12px; }
 .failed-item { display: flex; align-items: flex-start; gap: 8px; padding: 10px 0; border-top: 1px solid var(--divider-subtle); cursor: pointer; }
-.failed-item input, .failed-select-all input { flex: none; margin: 3px 0 0; accent-color: var(--amber); }
+.failed-item input, .failed-select-all input { flex: none; margin: 0; }
+.failed-item input { margin-top: 2px; }
+@media (forced-colors: none) {
+  :is(.performer-picker, .failed-batch) input[type="checkbox"] {
+    appearance: none; display: inline-grid; place-content: center; inline-size: 16px; block-size: 16px;
+    border: 2px solid var(--white); border-radius: 0; background: transparent; cursor: inherit;
+  }
+  :is(.performer-picker, .failed-batch) input:is(:checked, :indeterminate) {
+    background: var(--amber); border-color: var(--amber); color: var(--notice-info-text);
+  }
+  :is(.performer-picker, .failed-batch) input:checked:not(:indeterminate)::before {
+    content: ""; width: 4px; height: 8px; border: solid currentColor;
+    border-width: 0 2px 2px 0; transform: translateY(-1px) rotate(45deg);
+  }
+  :is(.performer-picker, .failed-batch) input:indeterminate::before {
+    content: ""; width: 8px; border-top: 2px solid currentColor;
+  }
+  :is(.performer-picker, .failed-batch) label:has(> input:disabled) { opacity: .65; cursor: not-allowed; }
+  .failed-items [data-pending="true"] .failed-item-error {
+    display: table; padding: 1px 5px; color: var(--progress-text); background: var(--subtle-action-fill);
+  }
+}
 .failed-item > span { min-width: 0; }
 .failed-item strong, .failed-item-error { display: block; }
 .failed-item-error { margin-top: 4px; }

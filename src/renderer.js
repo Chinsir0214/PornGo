@@ -552,7 +552,8 @@
     renderFailedBatches(batch);
     if (restoreFocus) {
       const next = failedBatches.values().next().value;
-      const target = next && !next.controls.all.disabled ? next.controls.all : elements.progressStatus;
+      const target = next?.controls.allLabel.parentElement && !next.controls.all.disabled
+        ? next.controls.all : firstEnabledItemCheckbox(next) || elements.progressStatus;
       target.focus({ preventScroll: true });
     }
   }
@@ -579,12 +580,12 @@
     list.className = 'failed-items';
     const retry = document.createElement('button');
     retry.type = 'button';
-    retry.className = 'button button-outline button-block';
+    retry.className = 'button button-light button-block';
     retry.addEventListener('click', () => retryFailedBatch(batch));
     group.dataset.testid = 'failed-batch';
     group.append(heading, context, allLabel, list, retry);
     elements.failedBatches.append(group);
-    return { group, heading, context, all, list, retry, rows: new Map() };
+    return { group, heading, context, allLabel, all, list, retry, rows: new Map() };
   }
 
   function createFailedItem(batch, index) {
@@ -609,7 +610,17 @@
     return { row, checkbox, title, error };
   }
 
+  function firstEnabledItemCheckbox(batch) {
+    if (!batch) return null;
+    for (const { itemIndex } of batch.items) {
+      const checkbox = batch.controls.rows.get(itemIndex).checkbox;
+      if (!checkbox.disabled) return checkbox;
+    }
+    return null;
+  }
+
   function renderFailedBatches(batch) {
+    let restoreFocus = false;
     if (batch) {
       const view = batch.controls ||= createFailedBatchControls(batch);
       setText(view.heading, `${batch.title || '未命名下载任务'} · ${batch.items.length} 项未成功`);
@@ -617,8 +628,15 @@
       const indices = new Set(batch.items.map((item) => item.itemIndex));
       const focused = document.activeElement;
       const scrollTop = view.list.scrollTop;
+      if (batch.items.length <= 1) {
+        restoreFocus = view.allLabel.contains(focused);
+        view.allLabel.remove();
+      } else if (!view.allLabel.parentElement) {
+        view.group.insertBefore(view.allLabel, view.list);
+      }
       for (const [index, controls] of view.rows) {
         if (indices.has(index)) continue;
+        if (controls.row.contains(focused)) restoreFocus = true;
         controls.row.remove();
         view.rows.delete(index);
       }
@@ -631,6 +649,7 @@
         const sibling = view.list.children[position];
         if (sibling !== controls.row) view.list.insertBefore(controls.row, sibling || null);
         controls.checkbox.checked = batch.selected.has(item.itemIndex);
+        controls.row.dataset.pending = String(Boolean(item.pending));
         setText(controls.title, `第 ${item.itemIndex} 条 · ${item.title || '未命名视频'}`);
         setText(controls.error, item.pending ? '已加入重新下载队列…' : item.error || '下载失败');
       });
@@ -639,6 +658,7 @@
     }
     elements.failedDownloads.hidden = failedBatches.size === 0;
     updateFailedControls();
+    if (restoreFocus) (firstEnabledItemCheckbox(batch) || elements.progressStatus).focus({ preventScroll: true });
   }
 
   async function retryFailedBatch(batch) {
