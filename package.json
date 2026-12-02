@@ -25,6 +25,10 @@
     "icon": "assets/icon-0.9.2.ico",
     "asar": true,
     "npmRebuild": false,
+    "electronLanguages": [
+      "zh-CN",
+      "en-US"
+    ],
     "files": [
       "src/**/*",
       "package.json"
@@ -61,6 +65,7 @@
       "createDesktopShortcut": true
     },
     "portable": {
+      "useZip": true,
       "artifactName": "PornGo-${version}-portable.exe"
     },
     "directories": {
