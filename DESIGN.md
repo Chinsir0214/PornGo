@@ -210,7 +210,7 @@ The Windows 8.1 Start screen: large type, edge-to-edge saturated tiles, and moti
 - **Register:** Product. The interface is expressive at the tile level and restrained inside fields, metadata, and progress details.
 - **Signature:** The amber live tile cycles through the three supported content types; adjacent operation tiles react to state changes.
 - **Anti-references:** Soft rounded cards, pink gradients, floating shadows, decorative glass, and motion that obscures a task.
-- **Token mapping:** The top-level tokens describe Classic. `themes.cream` lists the overrides applied by `html[data-theme="cream"]` in `src/styles.css`. Both palettes share the layout and component rules. Update the tokens and this reference together.
+- **Token mapping:** The top-level tokens describe Classic. `themes.cream` lists the overrides applied by `:root[data-theme="cream"]` in `src/styles.css`. Both palettes share the layout and component rules. Update the tokens and this reference together.
 
 ## Colors
 
@@ -222,15 +222,17 @@ Cream uses charcoal-purple text on pale tiles and a cobalt keyboard focus ring. 
 
 Segoe UI supplies the light Windows-style display headings; Microsoft YaHei UI and Microsoft YaHei keep Chinese text legible on Windows. Large headings use a light weight. Controls and status use regular or semibold weights. Small English tile labels are supplemental and never carry the only meaning.
 
+Workflow instructions, resource metadata, concurrency labels, session summaries, download and retry details, and the sidebar footnote use 12px text. Brand captions, tile labels and numbers, the dialog kicker, and the compact queue removal action retain their 11px size.
+
 ## Layout
 
 The draggable 54px titlebar spans the window above the scrolling workspace. The scroll track runs along the window’s right edge below the close button. The workspace centers the two columns within 1180px including gutters and divides them in a 3:2 ratio with a 10px tile gap. Rows align to the top. At the default 1060 × 780 and minimum 980 × 780 sizes, the download button fits in the first screen for an idle workspace or a parsed video with a single-line notice. After parsing, the introductory panel gives way to the content and quality controls, and the three workflow tiles use 10px vertical padding.
 
-Live video rows place the title, speed, and time remaining on one line when their content fits. The timing metrics move below the title in narrow cards. Download history and failed items appear below the work and status columns, sharing the row when both have enough space. Long lists scroll within their tiles, and long titles, paths, and messages wrap. At narrower viewports the account and progress tiles move below the workflow and stack when the available width can no longer fit both.
+Live video rows align their titles with the progress text and place speed and time remaining on the same line when they fit. The timing metrics move below the title in narrow cards. Download history and failed items appear below the work and status columns, sharing the row when both have enough space. Long lists scroll within their tiles, and long titles, paths, and messages wrap. At narrower viewports the account and progress tiles move below the workflow and stack when the available width can no longer fit both.
 
 The compact download-concurrency tile appears after parsing in the space released by the introduction. Its two native selectors independently control fragment concurrency for one video and video concurrency for batches. Both default to one connection or worker so comparisons begin from the original behavior. The video selector is disabled for a single video; the fragment selector remains available for every content type.
 
-Below 641 CSS pixels, a divider separates the two-row titlebar from the workspace. Session status stays at the left of the second row, with login and theme actions grouped at the right. At 560 CSS pixels and below, the introduction title scales between 30px and 36px, and the folder button spans its column. Concurrency labels leave room for the selector’s keyboard focus ring.
+Below 641 CSS pixels, a single 1px inset divider separates the two-row titlebar from the workspace. Windows contrast themes draw a CanvasText border at that edge. Session status stays at the left of the second row, with login and theme actions grouped at the right. At 560 CSS pixels and below, the introduction title scales between 30px and 36px, and the folder button spans its column. Concurrency labels leave room for the selector’s keyboard focus ring.
 
 ## Elevation & Depth
 
@@ -260,7 +262,7 @@ This release is a single-screen workflow. The numbered tiles reflect its real se
 
 The workspace opens a full-width status banner above both columns. A one-line banner is 40px tall with a 16px status icon and a 32px dismiss target. Information, success, and error each have a distinct symbol. Errors use an assertive announcement. The hidden live region stays outside the grid flow.
 
-An unsuccessful parse marks the URL field with an amber underline and associates its error text with the field. Editing or resubmitting clears the mark. A rejected download directory receives the same underline until the user chooses a directory or submits again. Retrying an earlier batch uses that batch's saved directory.
+An unsuccessful parse adds a 4px underline to the URL field while preserving its 1px control edge. The clear button sits inside that edge and leaves the underline visible on hover. Editing or resubmitting clears the mark. A rejected download directory receives the same underline until the user chooses a directory or submits again. Retrying an earlier batch uses that batch's saved directory.
 
 The account tile and titlebar both open the embedded login window and share busy, disabled, and open-window states. The two destructive text actions in the account tile have a bottom border when enabled. Filling credentials and refreshing their status use plain text buttons.
 
@@ -282,7 +284,7 @@ Keep the active task's cancel action above the waiting queue. Show retry and par
 
 Queue titles lead their indented item lists. In history, square status badges and disclosure arrows share a column, while each title wraps separately. Expanded items show flat progress bars and individual errors. Keep distinct task errors and cancellation reasons at task level.
 
-Performer and retry selections use native checkboxes with a square outline that contrasts with the tile, and a dark check or dash on amber. Windows forced colors uses the system checkbox. Pending retry rows dim and keep an explicit queue status. A divider separates each failure batch, and its light action retries the selected items. Show the select-all control for batches with at least two failed items. When it disappears, move keyboard focus to an available item or to the progress status.
+Performer rows show the video title and expose its URL on hover. The summary keeps the selection count visible and pairs the arrow with “展开列表” or “收起列表” according to the native disclosure state. Performer and retry selections use native checkboxes with a square outline that contrasts with the tile, and a dark check or dash on amber. Windows forced colors uses the system checkbox. Pending retry rows dim and keep an explicit queue status. A divider separates each failure batch, and its light action retries the selected items. Show the select-all control for batches with at least two failed items. When it disappears, move keyboard focus to an available item or to the progress status.
 
 ## Do's and Don'ts
 

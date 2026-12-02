@@ -750,17 +750,13 @@
     performerChecks = entries.map((entry) => {
       const row = document.createElement('label');
       row.className = 'performer-entry';
+      row.title = entry.url;
       const checkbox = document.createElement('input');
       checkbox.type = 'checkbox';
       checkbox.checked = true;
-      const copy = document.createElement('span');
       const title = document.createElement('strong');
       title.textContent = entry.title;
-      const url = document.createElement('span');
-      url.className = 'performer-url';
-      url.textContent = entry.url;
-      copy.append(title, url);
-      row.append(checkbox, copy);
+      row.append(checkbox, title);
       rows.append(row);
       return checkbox;
     });

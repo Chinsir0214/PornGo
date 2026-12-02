@@ -121,7 +121,12 @@
               </span>
             </div>
             <details id="performer-details" class="performer-details" hidden>
-              <summary id="performer-heading" class="performer-heading"><svg class="ui-icon ui-icon--chevron-down" aria-hidden="true"><use href="#icon-chevron-down"></use></svg></summary>
+              <summary id="performer-heading" class="performer-heading">
+                <span class="performer-disclosure">
+                  <span class="performer-expand">展开列表</span><span class="performer-collapse">收起列表</span>
+                  <svg class="ui-icon ui-icon--chevron-down" aria-hidden="true"><use href="#icon-chevron-down"></use></svg>
+                </span>
+              </summary>
               <fieldset class="performer-picker">
                 <legend class="sr-only">选择要下载的明星视频</legend>
                 <label class="performer-select-all"><input id="performer-select-all" type="checkbox" />全选</label>

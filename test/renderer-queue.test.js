@@ -98,7 +98,9 @@ test('performer selections survive collapsing, block empty submissions and reset
   const all = element('performer-select-all');
   assert.equal(details.open, true);
   assert.equal(all.checked, true);
-  assert.equal(list.querySelectorAll('.performer-url')[1].textContent, entries[1].url);
+  assert.equal(list.querySelector('.performer-url'), null);
+  assert.deepEqual(list.children.map((row) => row.title), entries.map((entry) => entry.url));
+  assert.deepEqual(list.querySelectorAll('strong').map((title) => title.textContent), entries.map((entry) => entry.title));
   list.querySelectorAll('input')[1].checked = false;
   list.dispatch('change');
   assert.equal(all.indeterminate, true);
