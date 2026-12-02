@@ -2,6 +2,8 @@
 
 PornGo 是一款面向 Windows x64 的 Pornhub 视频下载器，使用 Electron 构建。它可以下载单个视频、整个片单，也可以从明星或模特的视频页中勾选想保存的条目。解析和下载共用应用内的网页登录会话。
 
+![PornGo 经典深紫主题首页，左侧为链接解析、内容信息和保存位置，右侧为网页登录和下载进度。](assets/homepage.png)
+
 ## 下载与使用
 
 安装版和单文件便携版均内置 yt-dlp 和 FFmpeg。需要安装向导时选择 `-setup.exe`，希望直接运行时选择 `-portable.exe`。[下载 Windows 版](https://github.com/Chinsir0214/PornGo/releases/latest) · [中英双语更新日志](CHANGELOG.md)
