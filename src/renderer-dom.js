@@ -36,7 +36,5 @@
     });
   }
 
-  const helpers = { setText, createIcon, bindConfirmation };
-  if (typeof window !== 'undefined') Object.assign(window.PornGoRenderer ||= {}, helpers);
-  if (typeof module === 'object' && module.exports) module.exports = helpers;
+  Object.assign(window.PornGoRenderer ||= {}, { setText, createIcon, bindConfirmation });
 })();

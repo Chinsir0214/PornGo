@@ -4,9 +4,11 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
   normalizeResourceUrl, playlistEntriesFromHtml, pageDisplayTitle,
-  serializeCookies, formatsFromInfo, formatExpression,
-  parseProgressLine, explainYtdlpError,
+  serializeCookies,
 } = require('../src/pornhub');
+const {
+  formatsFromInfo, formatExpression, parseProgressLine, explainYtdlpError,
+} = require('../src/ytdlp-protocol');
 
 test('video links normalize to the canonical page without unrelated parameters', () => {
   assert.deepEqual(normalizeResourceUrl('https://cn.pornhub.com/view_video.php?viewkey=ph123456789&t=1#comments'), {

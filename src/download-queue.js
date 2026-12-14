@@ -138,5 +138,5 @@ async function processDownloadQueue(videos, {
 
 module.exports = {
   MAX_DOWNLOAD_ATTEMPTS, FRAGMENT_CONCURRENCY, VIDEO_CONCURRENCY,
-  validateConcurrency, validateDownloadConcurrency, queueProgressPercent, processDownloadQueue,
+  validateConcurrency, validateDownloadConcurrency, processDownloadQueue,
 };

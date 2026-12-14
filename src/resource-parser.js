@@ -25,7 +25,7 @@ function batchEntries(info) {
         if (resource.kind !== 'video') continue;
         videos.push({ url: resource.url, title: String(entry.title || resource.id).slice(0, 180) });
         break;
-      } catch { /* A removed or unsupported entry is not downloadable. */ }
+      } catch {}
     }
   }
   return videos;
@@ -49,7 +49,6 @@ function readMetadata(output, batch) {
 }
 
 function createResourceParser({ fetchSitePage, captureMetadata }) {
-  // Keep five results by completion order and the latest request's successful snapshot.
   const snapshots = new Map();
   let latestRequest = 0;
   let latestSnapshot;

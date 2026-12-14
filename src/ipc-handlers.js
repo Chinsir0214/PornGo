@@ -53,4 +53,4 @@ function registerIpc({ ipcMain, app, dialog, getMainWindow, auth, resourceParser
   handle('window:close', () => getMainWindow().close());
 }
 
-module.exports = { registerIpc, assertMainFrame };
+module.exports = { registerIpc };

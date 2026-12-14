@@ -19,12 +19,11 @@ function taskkillExecutable() {
 }
 
 function stopDirectChild(child) {
-  try { child.kill(); } catch { /* It may have already exited. */ }
+  try { child.kill(); } catch {}
 }
 
 async function terminateProcessTree(child, {
-  platform = process.platform, spawnProcess = spawn, killProcess = process.kill,
-  timeoutMs = 5000,
+  spawnProcess = spawn, timeoutMs = 5000,
 } = {}) {
   const pid = child && child.pid;
   if (!Number.isSafeInteger(pid) || pid <= 0) {
@@ -32,28 +31,9 @@ async function terminateProcessTree(child, {
     return false;
   }
 
-  if (platform !== 'win32') {
-    try {
-      // Non-Windows downloads start in their own process group.
-      killProcess(-pid, 'SIGTERM');
-      const deadline = Date.now() + timeoutMs;
-      while (Date.now() < deadline) {
-        try { killProcess(-pid, 0); }
-        catch (error) { if (error.code === 'ESRCH') return true; throw error; }
-        await new Promise((resolve) => setTimeout(resolve, Math.min(100, deadline - Date.now())));
-      }
-      killProcess(-pid, 'SIGKILL');
-      return true;
-    } catch {
-      stopDirectChild(child);
-      return false;
-    }
-  }
-
   return new Promise((resolve) => {
     let killer;
     try {
-      // PID comes only from the ChildProcess we created; no shell is involved.
       killer = spawnProcess(taskkillExecutable(), ['/PID', String(pid), '/T', '/F'], {
         windowsHide: true, shell: false, stdio: 'ignore',
       });
@@ -76,7 +56,7 @@ async function terminateProcessTree(child, {
     timer = setTimeout(() => {
       if (done) return;
       done = true;
-      try { killer.kill(); } catch { /* The helper may already be exiting. */ }
+      try { killer.kill(); } catch {}
       stopDirectChild(child);
       resolve(false);
     }, timeoutMs);
@@ -154,4 +134,4 @@ function runDownloadProcess(task, { video }, reportProgress, {
   });
 }
 
-module.exports = { taskkillExecutable, downloadSpawnOptions, terminateProcessTree, runDownloadProcess };
+module.exports = { downloadSpawnOptions, terminateProcessTree, runDownloadProcess };

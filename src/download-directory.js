@@ -27,7 +27,7 @@ async function readDirectory(userDataDirectory, defaultDirectory) {
   try {
     const settings = JSON.parse(await fs.readFile(path.join(userDataDirectory, SETTINGS_FILE), 'utf8'));
     return await validateDownloadDirectory(settings && settings.directory);
-  } catch { /* Missing or unreadable settings use the system Downloads folder. */ }
+  } catch {}
   return defaultDirectory;
 }
 

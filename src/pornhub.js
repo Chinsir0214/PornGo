@@ -1,7 +1,5 @@
 'use strict';
 
-const ytdlpProtocol = require('./ytdlp-protocol');
-
 const SITE_HOST = 'pornhub.com';
 const PREMIUM_HOST = 'pornhubpremium.com';
 
@@ -156,7 +154,7 @@ function videoTitlesFromHtml(html, resource) {
       } else if (character === '"') quoted = true;
       else if (character === '{') depth++;
       else if (character === '}' && --depth === 0) {
-        try { config = JSON.parse(source.slice(start, index + 1)); } catch { /* Not valid JSON. */ }
+        try { config = JSON.parse(source.slice(start, index + 1)); } catch {}
         break;
       }
     }
@@ -182,7 +180,7 @@ function videoTitlesFromHtml(html, resource) {
       canonical.hostname = url.hostname;
       if (chineseTitleLanguage(locale) === alternateLanguage) canonical.searchParams.set('lang', locale);
       alternatives.push({ url: canonical.href, language: alternateLanguage });
-    } catch { /* Ignore unsupported or unrelated alternate links. */ }
+    } catch {}
   }
   return { original, translated: translated !== original ? translated : '', language, alternatives };
 }
@@ -195,17 +193,15 @@ async function preferredVideoTitle(inputUrl, fetchPage, isCancelled = () => fals
   let original = '';
   let traditional = '';
   const pages = [{ url: chineseUrl, language: 'simplified' }];
-  // The initial page and at most three follow-up requests share one lookup budget.
   while (pages.length && seen.size < 4 && !isCancelled()) {
     const page = pages.shift();
     if (seen.has(page.url)) continue;
     seen.add(page.url);
     let titles;
     try { titles = videoTitlesFromHtml(await fetchPage(page.url), resource); }
-    catch { /* Optional title lookup must not prevent the media download. */ }
+    catch {}
     if (isCancelled()) return null;
     if (!titles) {
-      // The default page can still supply the upload title and advertised locales.
       if (page.url === chineseUrl) pages.push({ url: resource.url });
       continue;
     }
@@ -253,5 +249,4 @@ module.exports = {
   preferredVideoTitle,
   isSiteCookie,
   serializeCookies,
-  ...ytdlpProtocol,
 };

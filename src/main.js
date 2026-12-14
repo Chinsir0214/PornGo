@@ -27,10 +27,9 @@ Menu.setApplicationMenu(null);
 const credentialStore = createCredentialStore({
   filePath: path.join(app.getPath('userData'), 'login-credentials.json'), safeStorage,
 });
-if (process.platform === 'win32') app.setAppUserModelId(APP_USER_MODEL_ID);
+app.setAppUserModelId(APP_USER_MODEL_ID);
 
 function setWindowAppDetails(win) {
-  if (process.platform !== 'win32') return;
   const executable = `"${process.execPath}"`;
   win.setAppDetails({
     appId: APP_USER_MODEL_ID,
@@ -98,7 +97,7 @@ function createMainWindow() {
 }
 
 function resolveTool(name) {
-  const executable = process.platform === 'win32' ? `${name}.exe` : name;
+  const executable = `${name}.exe`;
   const bundled = path.join(process.resourcesPath, 'tools', executable);
   if (fs.existsSync(bundled)) return bundled;
   if (app.isPackaged) throw new Error(`安装包缺少下载工具 ${executable}，请重新安装完整版本。`);
@@ -170,14 +169,9 @@ app.whenReady().then(() => {
   registerIpc({ ipcMain, app, dialog, getMainWindow: () => mainWindow, auth, resourceParser,
     downloadTasks, quitSignal: quitController.signal });
   createMainWindow();
-  app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createMainWindow();
-  });
 });
 
-app.on('window-all-closed', () => {
-  if (process.platform !== 'darwin') app.quit();
-});
+app.on('window-all-closed', () => app.quit());
 
 let shutdownComplete = false;
 app.on('before-quit', (event) => {

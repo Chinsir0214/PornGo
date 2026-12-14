@@ -40,14 +40,11 @@ function createAuthController({ BrowserWindow, Menu, dialog, iconPath, setWindow
     if (observingWindow && observingWindow !== navigatingWindow && !observingWindow.isDestroyed()
         && isAllowedAuthUrl(observingWindow.webContents.getURL())) {
       try {
-        const options = { revealAccountMenu: Boolean(revealAccountMenu), detailed: true };
+        const options = { revealAccountMenu: Boolean(revealAccountMenu) };
         // The WebContents shortcut waits for loading to stop, even after dom-ready.
-        const raw = await observingWindow.webContents.mainFrame.executeJavaScript(
-          `(${inspectSiteLoginState.toString()})(${JSON.stringify(options)})`);
-        ({ state, menuRevealed } = typeof raw === 'string' ? { state: raw, menuRevealed: false } : raw);
-      } catch {
-        // The page may be navigating. Its cookies can still be used.
-      }
+        ({ state, menuRevealed } = await observingWindow.webContents.mainFrame.executeJavaScript(
+          `(${inspectSiteLoginState.toString()})(${JSON.stringify(options)})`));
+      } catch {}
     }
     if (!authRevision.isCurrent(revision) || loginWindow !== observingWindow
         || observingWindow?.isDestroyed()) return { cookieCount, loginState: 'unknown' };
@@ -166,7 +163,7 @@ function createAuthController({ BrowserWindow, Menu, dialog, iconPath, setWindow
       return { action: 'deny' };
     });
     const guardNavigation = (event, details) => {
-      if (!isAllowedAuthUrl(event.url ?? details?.url ?? details)) event.preventDefault();
+      if (!isAllowedAuthUrl(event.url ?? details)) event.preventDefault();
     };
     for (const name of ['will-navigate', 'will-redirect', 'will-frame-navigate']) {
       loginWindow.webContents.on(name, guardNavigation);
@@ -177,9 +174,9 @@ function createAuthController({ BrowserWindow, Menu, dialog, iconPath, setWindow
     for (const name of ['dom-ready', 'did-stop-loading', 'did-fail-load']) {
       win.webContents.on(name, () => win.setTitle(LOGIN_TITLE));
     }
-    win.webContents.on('did-start-navigation', (event, details, inPlace, isMainFrame) => {
-      if (loginWindow === win && (event.isMainFrame ?? details?.isMainFrame ?? isMainFrame)
-          && !(event.isSameDocument ?? details?.isSameDocument ?? inPlace)) {
+    win.webContents.on('did-start-navigation', (event, _details, inPlace, isMainFrame) => {
+      if (loginWindow === win && (event.isMainFrame ?? isMainFrame)
+          && !(event.isSameDocument ?? inPlace)) {
         // Until commit, mainFrame still exposes the outgoing document.
         navigatingWindow = win;
         invalidateStatusChecks();
@@ -353,8 +350,8 @@ function createAuthController({ BrowserWindow, Menu, dialog, iconPath, setWindow
     };
     win.webContents.on('dom-ready', startFill);
     win.webContents.on('did-finish-load', startFill);
-    win.webContents.on('did-start-navigation', (event, details, _inPlace, isMainFrame) => {
-      if (event.isMainFrame ?? details?.isMainFrame ?? isMainFrame) {
+    win.webContents.on('did-start-navigation', (event, _details, _inPlace, isMainFrame) => {
+      if (event.isMainFrame ?? isMainFrame) {
         stopFill();
         fillStartedForNavigation = false;
       }
@@ -395,4 +392,4 @@ function createAuthController({ BrowserWindow, Menu, dialog, iconPath, setWindow
   };
 }
 
-module.exports = { createAuthController, isAllowedAuthUrl };
+module.exports = { createAuthController };

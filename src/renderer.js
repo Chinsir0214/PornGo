@@ -7,7 +7,7 @@
     setText, createIcon, bindConfirmation } = window.PornGoRenderer;
   const disposers = [];
   window.addEventListener('pagehide', () => {
-    for (const dispose of disposers.splice(0)) if (typeof dispose === 'function') dispose();
+    for (const dispose of disposers.splice(0)) dispose?.();
   }, { once: true });
   const elements = {
     root: document.querySelector('html'),
@@ -142,7 +142,6 @@
   try {
     if (window.localStorage.getItem(themeKey) === 'cream') setCreamTheme(true);
   } catch {
-    // The initial HTML uses the classic theme when preferences are unavailable.
   }
   elements.themeToggle.addEventListener('click', () => {
     const enabled = elements.root.dataset.theme !== 'cream';
@@ -150,7 +149,6 @@
     try {
       window.localStorage.setItem(themeKey, enabled ? 'cream' : 'classic');
     } catch {
-      // The selected theme remains active for this window.
     }
   });
 
@@ -163,7 +161,6 @@
     try {
       saved = JSON.parse(window.localStorage.getItem(concurrencySettingsKey) || 'null');
     } catch {
-      // Keep the default selections when storage is unavailable or invalid.
     }
     for (const [select, values, unit] of selectors) {
       const optionsFragment = document.createDocumentFragment();
@@ -179,9 +176,9 @@
     const fragment = options.fragment.map(String);
     const video = options.video.map(String);
     elements.fragmentConcurrency.value = fragment.includes(saved?.fragmentConcurrency)
-      ? saved.fragmentConcurrency : String(options.defaults?.fragment ?? fragment[0]);
+      ? saved.fragmentConcurrency : fragment[0];
     batchVideoConcurrency = video.includes(saved?.videoConcurrency)
-      ? saved.videoConcurrency : String(options.defaults?.video ?? video[0]);
+      ? saved.videoConcurrency : video[0];
     setVideoConcurrency();
     updateDownloadControls();
   }
@@ -202,7 +199,6 @@
         videoConcurrency: batchVideoConcurrency,
       }));
     } catch {
-      // Downloads still work if the browser cannot persist preferences.
     }
   }
 
@@ -410,7 +406,7 @@
   }
 
   async function removeQueuedTask(taskId) {
-    if (!api || cancellingQueuedTasks.has(taskId)
+    if (cancellingQueuedTasks.has(taskId)
         || !queuedTasks.some((task) => task.taskId === taskId)) return;
     cancellingQueuedTasks.add(taskId);
     renderQueue();
@@ -432,7 +428,7 @@
     elements.windowMaximize.title = maximized ? '还原' : '最大化';
   }
 
-  if (api && typeof api.windowState === 'function') {
+  if (api) {
     api.windowState().then(setWindowState).catch(() => {});
     disposers.push(api.onWindowState(setWindowState));
     elements.windowMinimize.addEventListener('click', () => api.minimizeWindow().catch(() => {}));
@@ -466,7 +462,6 @@
 
   function updateParseControls() {
     const hasUrl = Boolean(elements.urlInput.value.trim());
-    elements.urlInput.disabled = false;
     elements.urlClear.hidden = !hasUrl;
     elements.urlClear.disabled = !hasUrl;
     elements.parseButton.disabled = !hasUrl || parsing;
@@ -478,7 +473,6 @@
   function updateDownloadControls() {
     const downloadWork = hasDownloadWork();
     elements.directoryButton.disabled = directoryLoading || selectingDirectory;
-    elements.formatSelect.disabled = false;
     elements.fragmentConcurrency.disabled = !concurrencyOptions;
     elements.videoConcurrency.disabled = !concurrencyOptions || !parsedResource || parsedResource.kind === 'video';
     elements.downloadButton.disabled = !concurrencyOptions || !parsedResource || !directory
@@ -687,7 +681,7 @@
   }
 
   async function retryFailedBatch(batch) {
-    if (!api || typeof api.retryDownload !== 'function' || submittingDownload) return;
+    if (submittingDownload) return;
     const itemIndices = batch.items.filter((item) => !item.pending && batch.selected.has(item.itemIndex)).map((item) => item.itemIndex);
     if (itemIndices.length === 0) return;
     await submitDownload({ taskId: batch.taskId, itemIndices },
@@ -833,8 +827,7 @@
       const option = document.createElement('option');
       option.value = String(format.id);
       option.textContent = typeof format.label === 'string' && format.label.trim()
-        ? format.label
-        : [format.height ? `${format.height}p` : '', format.ext || ''].filter(Boolean).join(' · ') || String(format.id);
+        ? format.label : String(format.id);
       options.append(option);
     }
     elements.formatSelect.replaceChildren(options);
@@ -858,39 +851,30 @@
     setText(elements.progressDetail, detail);
   }
 
-  function setProgressItem(event) {
+  function setProgressItem(event = {}) {
     const resource = activeDownloadResource;
     if (!resource || resource.kind === 'video') {
       elements.progressItem.hidden = true;
       setText(elements.progressItem, '');
       return;
     }
-    const activeVideos = Array.isArray(event && event.activeVideos)
-      ? event.activeVideos.filter((video) => Number.isInteger(video.itemIndex) && video.itemIndex > 0)
+    const activeVideos = Array.isArray(event.activeVideos)
+      ? event.activeVideos.filter((video) => Number.isInteger(video?.itemIndex) && video.itemIndex > 0)
       : [];
     if (activeVideos.length > 1) {
-      // Concurrent workers report progress independently. Keep the headline steady
-      // instead of replacing it with whichever video's event arrived last; the
-      // ordered rows below carry each video's live title, speed, and ETA.
+      // Keep the headline steady during concurrent downloads; the rows below show each video's live status.
       setText(elements.progressItem, `当前并发下载：${activeVideos.length} 条视频`);
       elements.progressItem.hidden = false;
       return;
     }
-    const index = Number(event && event.itemIndex);
-    const eventCount = Number(event && event.itemCount);
-    const parsedCount = Number(resource.entryCount);
-    const count = Number.isInteger(eventCount) && eventCount > 0 ? eventCount : parsedCount;
     const activeVideo = activeVideos[0];
-    const activeIndex = Number.isInteger(index) && index > 0 ? index : activeVideo && activeVideo.itemIndex;
+    const count = Number.isInteger(event.itemCount) && event.itemCount > 0 ? event.itemCount : Number(resource.entryCount);
+    const activeIndex = Number.isInteger(event.itemIndex) && event.itemIndex > 0 ? event.itemIndex : activeVideo?.itemIndex;
     const position = Number.isInteger(activeIndex) && Number.isInteger(count) && count > 0
       ? `第 ${activeIndex} / ${count} 条` : Number.isInteger(count) && count > 0 ? `共 ${count} 条` : '批量下载';
-    const eventTitle = typeof (event && event.currentTitle) === 'string' ? event.currentTitle.trim() : '';
-    const title = activeVideos.length === 1 && !eventTitle && typeof activeVideo.title === 'string'
-      ? activeVideo.title.trim() : eventTitle;
-    const attempt = Number(event && event.attempt);
-    const maxAttempts = Number(event && event.maxAttempts);
-    const retry = Number.isInteger(attempt) && attempt > 1 && Number.isInteger(maxAttempts)
-      ? ` · 第 ${attempt}/${maxAttempts} 次尝试` : '';
+    const title = event.currentTitle?.trim?.() || activeVideo?.title?.trim?.() || '';
+    const retry = Number.isInteger(event.attempt) && event.attempt > 1 && Number.isInteger(event.maxAttempts)
+      ? ` · 第 ${event.attempt}/${event.maxAttempts} 次尝试` : '';
     setText(elements.progressItem, title ? `${position} · ${title}${retry}` : `${position}${retry}`);
     elements.progressItem.hidden = false;
   }
@@ -905,15 +889,14 @@
   }
 
   function applyLoginWindowState(state) {
-    if (!state || typeof state.windowOpen !== 'boolean' || !Number.isInteger(state.revision)
-        || !acceptLoginWindowRevision(state.revision)) return false;
+    if (!acceptLoginWindowRevision(state.revision)) return false;
     loginWindowOpen = state.windowOpen;
     updateAuthControls();
     return true;
   }
 
   async function openLogin() {
-    if (!api || loginBusy) return;
+    if (loginBusy) return;
     loginBusy = true;
     updateAuthControls();
     try {
@@ -952,7 +935,7 @@
   }
 
   async function logout() {
-    if (!api || loginBusy) return;
+    if (loginBusy) return;
     loginBusy = true;
     updateAuthControls();
     try {
@@ -996,7 +979,7 @@
   }
 
   function loadInitialAccountState() {
-    if (typeof api.credentialsStatus === 'function') refreshCredentials();
+    refreshCredentials();
     const initialSessionRevision = sessionRevision;
     api.sessionStatus().then((result) => {
       if (sessionRevision === initialSessionRevision) applySessionStatus(result);
@@ -1008,13 +991,12 @@
   }
 
   async function changeCredentials(action) {
-    if (!api || credentialsBusy || loginBusy || hasDownloadWork() || !credentialsReady) return;
+    if (credentialsBusy || loginBusy || hasDownloadWork() || !credentialsReady) return;
     if (action !== 'delete' && (!credentialsAvailable || !loginWindowOpen)) return;
     if (action !== 'save' && !credentialsSaved) return;
     if (action === 'fill' && credentialsUnreadable) return;
     const method = action === 'save' ? 'saveCredentials'
       : action === 'fill' ? 'fillCredentials' : 'deleteCredentials';
-    if (typeof api[method] !== 'function') return;
     credentialsBusy = true;
     updateAuthControls();
     try {
@@ -1036,7 +1018,7 @@
 
   async function parseResource(event) {
     event.preventDefault();
-    if (!api || parsing || composingUrl) return;
+    if (parsing || composingUrl) return;
     const url = elements.urlInput.value.trim();
     if (!url) {
       elements.urlInput.setAttribute('aria-invalid', 'true');
@@ -1057,16 +1039,9 @@
     try {
       const resource = await api.parse(url);
       if (generation !== parseGeneration || elements.urlInput.value.trim() !== url) return;
-      if (!resource || !Array.isArray(resource.formats) || resource.formats.length === 0) {
-        throw new Error('没有找到可下载的画质。');
-      }
       if ((resource.kind === 'playlist' || resource.kind === 'pornstar') && Number(resource.entryCount) <= 0) {
         throw new Error('没有找到可下载的视频。');
       }
-      if (resource.kind === 'pornstar' && (!Array.isArray(resource.entries) || resource.entries.length !== resource.entryCount)) {
-        throw new Error('明星视频列表不完整，请重新解析。');
-      }
-      if (typeof resource.snapshotId !== 'string' || !resource.snapshotId) throw new Error('无法识别解析结果，请重新解析。');
       showResource(resource);
     } catch (error) {
       if (generation === parseGeneration) {
@@ -1093,7 +1068,7 @@
   }
 
   async function selectDirectory() {
-    if (!api || directoryLoading || selectingDirectory) return;
+    if (directoryLoading || selectingDirectory) return;
     selectingDirectory = true;
     updateDownloadControls();
     try {
@@ -1125,7 +1100,7 @@
   }
 
   async function startDownload() {
-    if (!api || !concurrencyOptions || !parsedResource || !directory || !elements.formatSelect.value
+    if (!concurrencyOptions || !parsedResource || !directory || !elements.formatSelect.value
         || parsing || submittingDownload) return;
     const resource = parsedResource;
     if (resource.kind === 'pornstar' && !selectedItemIndices.length) return;
@@ -1157,7 +1132,6 @@
     updateControls();
     try {
       const task = await (retry ? api.retryDownload(request) : api.download(request));
-      if (!task || typeof task.taskId !== 'string' || !task.taskId) throw new Error('下载任务未能启动。');
       if (retry && failedBatches.has(request.taskId)) applyFailedBatch(task);
       const items = new Map((task.items || []).map((item) => [item.itemIndex, { ...item, state: 'queued' }]));
       const { kind, title, entryCount } = resource;
@@ -1189,7 +1163,7 @@
 
   async function cancelDownload() {
     const taskId = activeTaskId;
-    if (!api || !taskId || cancelling) return;
+    if (!taskId || cancelling) return;
     flushDownloadProgress();
     const task = downloadTasks.get(taskId);
     cancelling = true;
@@ -1212,10 +1186,10 @@
     }
   }
 
-  function renderActiveVideos(videos) {
+  function renderActiveVideos(videos = []) {
     const nextRows = new Map();
     for (const video of videos) {
-      if (!Number.isInteger(video.itemIndex) || video.itemIndex < 1) continue;
+      if (!Number.isInteger(video?.itemIndex) || video.itemIndex < 1) continue;
       let controls = activeVideoRows.get(video.itemIndex);
       if (!controls) {
         const row = document.createElement('div');
@@ -1231,13 +1205,13 @@
         row.append(title, speed, eta);
         controls = { row, title, speed, eta };
       }
-      const title = typeof video.title === 'string' && video.title.trim() ? video.title : '未命名视频';
-      const speed = typeof video.speed === 'string' && video.speed ? video.speed : '测速中…';
-      const eta = typeof video.eta === 'string' && video.eta ? `剩余 ${video.eta}` : '';
+      const title = video.title?.trim?.() ? video.title : '未命名视频';
+      const speed = video.speed || '测速中…';
+      const eta = video.eta ? `剩余 ${video.eta}` : '';
       setText(controls.title, `第 ${video.itemIndex} 条 · ${title}`);
       setText(controls.speed, speed);
       setText(controls.eta, eta);
-      if (controls.eta.hidden !== !eta) controls.eta.hidden = !eta;
+      controls.eta.hidden = !eta;
       nextRows.set(video.itemIndex, controls);
     }
     const children = elements.progressVideos.children;
@@ -1267,7 +1241,6 @@
   }
 
   function onDownloadEvent(event) {
-    if (!event || typeof event.taskId !== 'string') return;
     if (event.taskId !== activeTaskId) {
       const queuedIndex = queuedTasks.findIndex((task) => task.taskId === event.taskId);
       if (queuedIndex >= 0) {
@@ -1309,7 +1282,6 @@
     const periodicProgress = event.type === 'progress'
       && (!event.itemUpdate || event.itemUpdate.state === 'downloading');
     if (periodicProgress && typeof window.requestAnimationFrame === 'function') {
-      // Keep the latest state of every item, while painting at most once per frame.
       updateTaskDetails(task, event, true);
       pendingProgress = event;
       if (progressFrame === null) progressFrame = window.requestAnimationFrame(paintDownloadProgress);
@@ -1437,27 +1409,22 @@
 
   disposers.push(api.onDownloadEvent(onDownloadEvent));
   disposers.push(api.onLoginClosed(onLoginClosed));
-  disposers.push(api.onLoginWindowChanged?.(applyLoginWindowState));
-  Promise.resolve().then(() => api.concurrencyOptions()).then(configureConcurrency).catch((error) => {
-    configureConcurrency({ fragment: [1, 4], video: [1, 2], defaults: { fragment: 1, video: 1 } });
+  disposers.push(api.onLoginWindowChanged(applyLoginWindowState));
+  api.concurrencyOptions().then(configureConcurrency).catch((error) => {
+    configureConcurrency({ fragment: [1, 4], video: [1, 2] });
     showNotice(`读取下载并发设置失败，已使用默认设置：${errorMessage(error)}`, 'error');
   });
-  if (typeof api.onSessionStatusChanged === 'function') {
-    disposers.push(api.onSessionStatusChanged((result) => {
-      if (!applySessionStatus(result)) return;
-      sessionRevision++;
-    }));
-  }
-  if (typeof api.credentialsStatus === 'function' && typeof api.onCredentialsChanged === 'function') {
-    disposers.push(api.onCredentialsChanged((result) => {
-      credentialsRevision++;
-      setCredentialsStatus(result);
-    }));
-  }
+  disposers.push(api.onSessionStatusChanged((result) => {
+    if (!applySessionStatus(result)) return;
+    sessionRevision++;
+  }));
+  disposers.push(api.onCredentialsChanged((result) => {
+    credentialsRevision++;
+    setCredentialsStatus(result);
+  }));
   elements.directoryLabel.textContent = '正在读取保存目录…';
   api.getDirectory().then((selected) => {
-    if (typeof selected !== 'string' || !selected.trim()) throw new Error('没有可用的默认保存目录。');
-    setDirectory(selected);
+    if (selected) setDirectory(selected);
   }).catch((error) => {
     elements.directoryLabel.textContent = '请选择保存目录';
     elements.directoryLabel.title = '';
@@ -1467,7 +1434,6 @@
     updateDownloadControls();
   });
   if (typeof window.requestAnimationFrame === 'function') {
-    // The form and its handlers are ready before opening the saved account session.
     window.requestAnimationFrame(() => setTimeout(loadInitialAccountState, 0));
   } else {
     loadInitialAccountState();

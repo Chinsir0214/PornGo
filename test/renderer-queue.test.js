@@ -26,7 +26,7 @@ function rendererHarness(download, retryDownload, { autoStart = true, cancel, re
     },
     cancel: async (taskId) => { cancellations.push(taskId); return cancel?.(taskId); },
     removeQueued: async (taskId) => { cancellations.push(taskId); return removeQueued(taskId); },
-    retryDownload: retryDownload && (async (request) => startUnqueued(await retryDownload(request))),
+    ...(retryDownload ? { retryDownload: async (request) => startUnqueued(await retryDownload(request)) } : {}),
     concurrencyOptions: async () => ({ fragment: [1, 4], video: [1, 2] }),
     onDownloadEvent: (callback) => { emit = callback; },
     onLoginClosed: () => {},

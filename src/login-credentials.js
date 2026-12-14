@@ -10,7 +10,6 @@ function credentialPageOrigin(rawUrl) {
   } catch { return null; }
 }
 
-// Runs only in the trusted site's top-level /login document. No IPC is exposed there.
 function accessLoginFields({ origin, action, username = '', password = '', onlyEmpty = true }) {
   if (window !== window.top || location.origin !== origin || !/^\/login\/?$/.test(location.pathname)) return null;
   const visible = (node) => node && !node.disabled && !node.readOnly
@@ -45,10 +44,7 @@ function accessLoginFields({ origin, action, username = '', password = '', onlyE
 
 function executeLoginScript(frame, options) {
   const code = `(${accessLoginFields.toString()})(${JSON.stringify(options)})`;
-  if (typeof frame.executeJavaScriptInIsolatedWorld === 'function') {
-    return frame.executeJavaScriptInIsolatedWorld(1001, [{ code }]);
-  }
-  return frame.executeJavaScript(code);
+  return frame.executeJavaScriptInIsolatedWorld(1001, [{ code }]);
 }
 
 async function readWindowCredentials(win) {

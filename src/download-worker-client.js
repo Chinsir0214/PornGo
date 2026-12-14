@@ -59,13 +59,11 @@ function createDownloadWorker(launch, { idleMs = 30000, shutdownMs = 8000 } = {}
     child.once('exit', () => finalizeSession(session, new Error('下载工作进程已退出。')));
     child.on('error', (error) => { stop(session); finalizeSession(session, error); });
     child.on('message', (message) => {
-      if (!message || typeof message !== 'object') return;
       const { type, id, pid, percent, details, error, result } = message;
       const job = session.jobs.get(id);
       if (!job) return;
-      if (type === 'child') {
-        if (pid == null || (Number.isSafeInteger(pid) && pid > 0)) job.pid = pid;
-      } else if (type === 'progress' && !job.cancelled) job.progress?.(percent, details);
+      if (type === 'child') job.pid = pid;
+      else if (type === 'progress' && !job.cancelled) job.progress?.(percent, details);
       else if (type === 'result') {
         session.jobs.delete(id);
         if (error) job.reject(new Error(error));

@@ -18,7 +18,7 @@ function safeFolderName(value, maxLength) {
 }
 
 function createDownloadTasks({
-  getSnapshot, emitDownload: notifyDownload, onBusyChange = () => {}, createCookieFile, resolveVideoTitle, downloadOne,
+  getSnapshot, emitDownload, onBusyChange = () => {}, createCookieFile, resolveVideoTitle, downloadOne,
   validateDownloadDirectory = validateDirectory, mkdir = fsp.mkdir, realpath = fsp.realpath,
   processDownloadQueue = processQueue, cancelRunning, createTaskId = randomUUID,
 }) {
@@ -31,10 +31,6 @@ function createDownloadTasks({
 
   let submissions = 0;
   const isBusy = () => Boolean(activeDownload || pendingDownloads.length);
-
-  function emitDownload(event) {
-    try { notifyDownload(event); } catch { /* A closed window cannot receive events. */ }
-  }
 
   function assertOpen() {
     if (closing) throw new Error('应用正在退出。');
@@ -168,7 +164,7 @@ function createDownloadTasks({
       } finally {
         try {
           if (task.cookieFile) {
-            try { await task.cookieFile.cleanup(); } catch { /* Retry cleanup on exit. */ }
+            try { await task.cookieFile.cleanup(); } catch {}
           }
           emitDownload({ ...terminalEvent, ...finishFailedBatch(task, settledItems, failedItems) });
         } finally {
@@ -332,11 +328,7 @@ function createDownloadTasks({
       if (task.cancelled) return task.cancelOperations;
       task.cancelled = true;
       task.abortController.abort();
-      try {
-        task.cancelOperations = Promise.resolve(cancelRunning(task.taskId));
-      } catch (error) {
-        task.cancelOperations = Promise.reject(error);
-      }
+      task.cancelOperations = Promise.resolve().then(() => cancelRunning(task.taskId));
       task.cancelOperations.catch(() => {});
       return task.cancelOperations;
     }

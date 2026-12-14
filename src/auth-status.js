@@ -2,9 +2,9 @@
 
 // This runs in the embedded site's page. Only a visible profile/logout pair
 // confirms login; the site's anonymous header also includes an account menu.
-function inspectSiteLoginState({ revealAccountMenu = false, detailed = false } = {}) {
+function inspectSiteLoginState({ revealAccountMenu = false } = {}) {
   function result(state, menuRevealed = false) {
-    return detailed ? { state, menuRevealed } : state;
+    return { state, menuRevealed };
   }
   function visible(node) {
     if (!node.isConnected || node.closest('[aria-hidden="true"], [inert]')) return false;
@@ -83,7 +83,7 @@ function inspectSiteLoginState({ revealAccountMenu = false, detailed = false } =
     // AJAX login can reuse the same header node. An observed anonymous menu
     // resets its probe so the newly authenticated, collapsed menu can open.
     const probes = window.__porngoAccountMenuProbes;
-    if (probes instanceof WeakSet && typeof document.querySelector === 'function') {
+    if (probes instanceof WeakSet) {
       const trigger = document.querySelector('.subMenuTrigger.userMenuDropdownArrow');
       if (trigger) probes.delete(trigger);
     }
@@ -93,7 +93,6 @@ function inspectSiteLoginState({ revealAccountMenu = false, detailed = false } =
     const trigger = document.querySelector('.subMenuTrigger.userMenuDropdownArrow');
     const header = trigger && trigger.closest('header, [role="banner"], #header, #headerWrapper, #headerContainer');
     const menu = header && header.querySelector('.scrollableContentUserMenu');
-    // Never submit forms or follow links, and never toggle a menu already open.
     const href = trigger && trigger.getAttribute('href');
     if (trigger && header && menu && visible(trigger) && !visible(menu)
         && !trigger.closest('form') && trigger.getAttribute('aria-expanded') !== 'true'
@@ -127,9 +126,7 @@ function startStatusPolling(onTick, timers = { setInterval, clearInterval }) {
     pending = true;
     try {
       await onTick();
-    } catch {
-      // A navigation can invalidate the frame while polling.
-    } finally {
+    } catch {} finally {
       pending = false;
     }
   }, 2500);

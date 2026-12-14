@@ -17,7 +17,7 @@ const {
 const bundledYtDlp = path.join(__dirname, '..', 'tools', 'yt-dlp.exe');
 
 test('all downloads use the same title and ID filename without a list position', () => {
-  const args = artifactYtdlpArgs(process.platform === 'win32' ? 'C:\\dl' : '/dl');
+  const args = artifactYtdlpArgs('C:\\dl');
   assert.equal(args[args.indexOf('-o') + 1], '%(title).180B [%(id)s].%(ext)s');
   assert.ok(!args.includes('--replace-in-metadata'));
   assert.ok(args.includes('--no-overwrites'));
@@ -106,7 +106,7 @@ function downloadHarness({ timeError = null } = {}) {
     },
   };
   const task = { kind: 'pornstar', directory: 'downloads', cookieFile: { file: 'cookies' },
-    fragmentConcurrency: 4, children: new Set() };
+    fragmentConcurrency: 4 };
   const video = { url: 'https://www.pornhub.com/view_video.php?viewkey=ph1234' };
   return { task, video, calls, timeCalls,
     run: (index = 0) => runDownloadProcess(task, { index, video }, () => {}, options),
@@ -128,7 +128,6 @@ test('main waits until successful postprocessing ends before setting the final f
   assert.equal(await pending, null);
   assert.deepEqual(harness.timeCalls, [{ record, directory: 'downloads' }]);
   assert.equal(harness.video.downloadFileName, '中文 [ph1234].mp4');
-  assert.equal(harness.task.children.size, 0);
   const firstTemplate = harness.calls[0][harness.calls[0].indexOf('-o') + 1];
   harness.task.kind = 'video';
   const second = harness.run(0);
@@ -169,7 +168,6 @@ test('Windows timestamps accept case differences and extended-length paths', asy
   const filepath = '\\\\?\\c:\\DOWNLOADS\\clip.mp4';
   let updated;
   await applyPublicationTime({ filepath, upload_date: '20240924' }, directory, {
-    platform: 'win32',
     fs: {
       realpath: async (name) => name,
       stat: async () => ({ isFile: () => true, atime: new Date(0) }),

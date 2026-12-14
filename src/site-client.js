@@ -58,19 +58,14 @@ function createSiteClient({ authSession, quitSignal, tempDirectory = os.tmpdir()
   async function sweepOrphans() {
     const entries = await fsp.readdir(tempDirectory, { withFileTypes: true });
     await Promise.allSettled(entries.map(async (entry) => {
-      // mkdtemp adds exactly six random characters. Other porngo-* directories
-      // can belong to unrelated tools or tests sharing the same temp folder.
-      const match = /^porngo-(?:(\d+)-)?[a-zA-Z0-9]{6}$/.exec(entry.name);
+      // mkdtemp adds six random characters after porngo-<pid>-. Other porngo-*
+      // directories can belong to unrelated tools or tests sharing the same temp folder.
+      const match = /^porngo-(\d+)-[a-zA-Z0-9]{6}$/.exec(entry.name);
       if (!match || !entry.isDirectory()) return;
       const dir = path.join(tempDirectory, entry.name);
       if (activeDirs.has(dir)) return;
-      if (match[1]) {
-        try { process.kill(Number(match[1]), 0); return; }
-        catch (error) { if (error.code !== 'ESRCH') return; }
-      } else if (Date.now() - (await fsp.stat(dir)).mtimeMs < 86400000) {
-        // Legacy directories have no owner PID. Give older running apps a day.
-        return;
-      }
+      try { process.kill(Number(match[1]), 0); return; }
+      catch (error) { if (error.code !== 'ESRCH') return; }
       await removeDirectory(dir);
     }));
   }

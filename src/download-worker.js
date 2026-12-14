@@ -3,7 +3,7 @@
 const { spawn } = require('node:child_process');
 const { runDownloadProcess, downloadSpawnOptions, terminateProcessTree } = require('./download-process');
 const { readMetadata } = require('./resource-parser');
-const { explainYtdlpError, parseProgressLine } = require('./ytdlp-protocol');
+const { explainYtdlpError } = require('./ytdlp-protocol');
 const { StringDecoder } = require('node:string_decoder');
 
 const MAX_METADATA_BYTES = 64 * 1024 * 1024;
@@ -61,7 +61,7 @@ function stopJob(job) {
 
 function serveDownloads(port) {
   const post = (message) => {
-    try { port.postMessage(message); } catch { /* The parent channel has closed. */ }
+    try { port.postMessage(message); } catch {}
   };
   const jobs = new Map();
   port.on('message', async (event) => {
@@ -74,7 +74,7 @@ function serveDownloads(port) {
   });
 
   async function handleMessage(data) {
-    if (!data || !Number.isSafeInteger(data.id) || data.id <= 0) return;
+    if (!data) return;
     const { type, id, params } = data;
     if (type === 'cancel') {
       const job = jobs.get(id);
@@ -86,12 +86,6 @@ function serveDownloads(port) {
       return;
     }
     if (jobs.has(id)) return;
-    if (!['download', 'metadata'].includes(type) || typeof params?.binary !== 'string' ||
-        !Array.isArray(params.baseArgs) || !params.baseArgs.every((arg) => typeof arg === 'string') ||
-        (type === 'metadata' ? typeof params.url !== 'string' :
-          typeof params.video?.url !== 'string' || typeof params.directory !== 'string')) {
-      throw new Error('下载操作无效。');
-    }
     const job = {};
     jobs.set(id, job);
     const spawnProcess = (...args) => {
@@ -128,15 +122,17 @@ function serveDownloads(port) {
           else job.progressTimer ||= setTimeout(flush, delay);
         };
         const { video, directory, format, fragmentConcurrency, binary, baseArgs, packaged } = params;
-        const error = await runDownloadProcess({ directory, format, fragmentConcurrency, children: new Set() },
+        const error = await runDownloadProcess({ directory, format, fragmentConcurrency },
           { video }, reportProgress, { binary, baseArgs, spawnProcess, launchError: (e) => launchError(e, packaged) });
         flush();
         result = { error, fileName: video.downloadFileName };
       }
       await job.stopping;
       post({ type: 'result', id, result });
-    } finally {
+    } catch (error) {
       await job.stopping;
+      throw error;
+    } finally {
       clearTimeout(job.progressTimer);
       jobs.delete(id);
     }

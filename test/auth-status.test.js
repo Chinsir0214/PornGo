@@ -29,6 +29,7 @@ function inspect(controls, headerControls = controls, context = {}) {
   return vm.runInNewContext(`(${inspectSiteLoginState.toString()})()`, {
     window: { innerWidth: 400, innerHeight: 300 },
     document: {
+      querySelector: () => null,
       querySelectorAll(query) {
         assert.equal(typeof query, 'string');
         return query.startsWith(':is(') ? headerControls : controls;
@@ -45,7 +46,7 @@ function inspect(controls, headerControls = controls, context = {}) {
       ...node.style,
     }),
     ...context,
-  });
+  }).state;
 }
 
 test('session polling registers a callback and cancels it when stopped', () => {
@@ -148,47 +149,46 @@ function accountMenuHarness({ delayed = false, navigationHref = null, inForm = f
       visibility: 'visible', opacity: '1', contentVisibility: 'visible',
       overflowX: 'visible', overflowY: 'visible' }),
   });
-  const run = (options = {}) => vm.runInContext(
-    `(${inspectSiteLoginState.toString()})(${JSON.stringify({ revealAccountMenu: true, ...options })})`, context);
+  const run = () => vm.runInContext(
+    `(${inspectSiteLoginState.toString()})(${JSON.stringify({ revealAccountMenu: true })})`, context);
   return { run, clicks: () => clicks, reveal: () => { opened = true; },
     collapse: () => { opened = false; }, login: () => { signedOut = false; opened = false; } };
 }
 
 test('a collapsed account menu is revealed once and asynchronously verified on the next poll', () => {
   const menu = accountMenuHarness({ delayed: true });
-  assert.equal(menu.run(), 'unknown');
+  assert.deepEqual({ ...menu.run() }, { state: 'unknown', menuRevealed: true });
   assert.equal(menu.clicks(), 1);
-  assert.equal(menu.run(), 'unknown');
+  assert.deepEqual({ ...menu.run() }, { state: 'unknown', menuRevealed: false });
   assert.equal(menu.clicks(), 1, 'polling must not repeatedly toggle a pending menu');
   menu.reveal();
-  assert.equal(menu.run(), 'verified');
+  assert.deepEqual({ ...menu.run() }, { state: 'verified', menuRevealed: false });
   assert.equal(menu.clicks(), 1, 'an already open authenticated menu must stay open');
 });
 
 test('interactive documents report a menu click only on the probe that performs it', () => {
   const menu = accountMenuHarness({ readyState: 'interactive', delayed: true });
-  const options = { detailed: true };
-  assert.deepEqual({ ...menu.run(options) }, { state: 'unknown', menuRevealed: true });
-  assert.deepEqual({ ...menu.run(options) }, { state: 'unknown', menuRevealed: false });
+  assert.deepEqual({ ...menu.run() }, { state: 'unknown', menuRevealed: true });
+  assert.deepEqual({ ...menu.run() }, { state: 'unknown', menuRevealed: false });
   assert.equal(menu.clicks(), 1);
   menu.reveal();
-  assert.deepEqual({ ...menu.run(options) }, { state: 'verified', menuRevealed: false });
+  assert.deepEqual({ ...menu.run() }, { state: 'verified', menuRevealed: false });
 });
 
 test('AJAX login can reuse an anonymously probed header node and then confirm its new menu', () => {
   const menu = accountMenuHarness({ anonymous: true });
-  assert.equal(menu.run(), 'unknown');
-  assert.equal(menu.run(), 'signed_out');
+  assert.deepEqual({ ...menu.run() }, { state: 'unknown', menuRevealed: true });
+  assert.deepEqual({ ...menu.run() }, { state: 'signed_out', menuRevealed: false });
   menu.login();
-  assert.equal(menu.run(), 'unknown');
-  assert.equal(menu.run(), 'verified');
+  assert.deepEqual({ ...menu.run() }, { state: 'unknown', menuRevealed: true });
+  assert.deepEqual({ ...menu.run() }, { state: 'verified', menuRevealed: false });
   assert.equal(menu.clicks(), 2);
 });
 
 test('account probing never clicks forms, navigation links, or controls outside the header', () => {
   for (const options of [{ inForm: true }, { navigationHref: '/login' }, { inHeader: false }]) {
     const menu = accountMenuHarness(options);
-    assert.equal(menu.run(), 'unknown');
+    assert.deepEqual({ ...menu.run() }, { state: 'unknown', menuRevealed: false });
     assert.equal(menu.clicks(), 0);
   }
 });

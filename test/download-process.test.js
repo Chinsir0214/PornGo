@@ -23,7 +23,6 @@ test('Windows termination targets the created PID and waits for tree killer', as
   const child = { pid: 4321, kill() { throw new Error('direct kill should not run'); } };
   let finished = false;
   const promise = terminateProcessTree(child, {
-    platform: 'win32',
     spawnProcess: (cmd, values, opts) => {
       command = cmd; args = values; options = opts; return killer;
     },
@@ -43,7 +42,7 @@ test('failed tree killer falls back to the direct child', async () => {
   let killed = 0;
   const child = { pid: 4321, kill() { killed++; } };
   const promise = terminateProcessTree(child, {
-    platform: 'win32', spawnProcess: () => killer,
+    spawnProcess: () => killer,
   });
   killer.emit('error', new Error('unavailable'));
   assert.equal(await promise, false);
@@ -56,7 +55,7 @@ test('hung tree killer times out, stops helper, and falls back to direct child',
   let childKills = 0;
   killer.kill = () => { helperKills++; };
   const result = await terminateProcessTree({ pid: 4321, kill() { childKills++; } }, {
-    platform: 'win32', spawnProcess: () => killer, timeoutMs: 10,
+    spawnProcess: () => killer, timeoutMs: 10,
   });
   assert.equal(result, false);
   assert.equal(helperKills, 1);
@@ -93,7 +92,6 @@ test('Windows tree termination also stops a spawned grandchild', { skip: process
     });
     const closed = once(parent, 'close');
     const terminated = await terminateProcessTree(parent, {
-      platform: 'win32',
       spawnProcess: probe.spawnProcess,
     });
     if (!terminated && probe.restricted()) {

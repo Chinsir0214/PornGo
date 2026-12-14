@@ -149,7 +149,7 @@ test('credential pages require exact HTTPS origin and login path', () => {
 function fakeWindow() {
   let url = `${record.origin}/login`;
   const calls = [];
-  const frame = { executeJavaScript: async (script) => { calls.push(script); return { filled: true }; } };
+  const frame = { executeJavaScriptInIsolatedWorld: async (_worldId, [{ code }]) => { calls.push(code); return { filled: true }; } };
   const win = { isDestroyed: () => false, webContents: { mainFrame: frame, getURL: () => url } };
   return { win, calls, navigate: (next) => { url = next; } };
 }
@@ -170,7 +170,7 @@ test('fill cancels after navigation, frame replacement or credential deletion du
 
 test('credential capture rejects a switched frame instead of saving returned fields', async () => {
   const fixture = fakeWindow();
-  fixture.win.webContents.mainFrame.executeJavaScript = async () => {
+  fixture.win.webContents.mainFrame.executeJavaScriptInIsolatedWorld = async () => {
     fixture.win.webContents.mainFrame = {};
     return record;
   };
@@ -223,17 +223,10 @@ test('deleting credentials while the login form is being read invalidates the pe
   const win = fixture.windows[0];
   win.url = record.origin + '/login';
   let finishRead;
-  win.webContents.mainFrame.executeJavaScript = () => new Promise((resolve) => { finishRead = resolve; });
+  win.webContents.mainFrame.executeJavaScriptInIsolatedWorld = () => new Promise((resolve) => { finishRead = resolve; });
   const saving = auth.saveLoginCredentials();
   await auth.deleteLoginCredentials();
   finishRead(record);
   await assert.rejects(saving, /保存已被删除或覆盖/);
   assert.equal(await store.get(record.origin), null);
-});
-
-test('Linux basic_text cannot store credentials', { skip: process.platform !== 'linux' }, async (t) => {
-  const { store, safeStorage } = await storeHarness(t);
-  safeStorage.getSelectedStorageBackend = () => 'basic_text';
-  assert.deepEqual(await store.status(), { available: false, saved: false });
-  await assert.rejects(store.save(record), /系统加密不可用/);
 });

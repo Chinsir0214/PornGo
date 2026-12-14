@@ -21,9 +21,7 @@ function createCredentialStore({ filePath, safeStorage }) {
   let revision = 0;
   const available = () => {
     try {
-      return safeStorage.isEncryptionAvailable() === true
-        && !(process.platform === 'linux' && typeof safeStorage.getSelectedStorageBackend === 'function'
-          && safeStorage.getSelectedStorageBackend() === 'basic_text');
+      return safeStorage.isEncryptionAvailable() === true;
     } catch { return false; }
   };
   const requireEncryption = () => {

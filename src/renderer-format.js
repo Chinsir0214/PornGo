@@ -70,9 +70,6 @@
   }
 
   const helpers = { formatDuration, safeThumbnailUrl, formatQuality, batchCounts, errorMessage, kindNames, downloadStates, terminalDownloadStates, createRevisionGuard };
-  if (typeof window !== 'undefined') {
-    const host = /** @type {Window & {PornGoRenderer?: Partial<typeof helpers>}} */ (window);
-    Object.assign(host.PornGoRenderer ||= {}, helpers);
-  }
-  if (typeof module === 'object' && module.exports) module.exports = helpers;
+  const host = /** @type {Window & {PornGoRenderer?: Partial<typeof helpers>}} */ (window);
+  Object.assign(host.PornGoRenderer ||= {}, helpers);
 })();

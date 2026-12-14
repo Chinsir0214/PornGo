@@ -14,7 +14,13 @@ function authOptions(t, overrides = {}) {
       this.destroyed = false;
       this.closeCalls = 0;
       this.webContents = Object.assign(new EventEmitter(), {
-        mainFrame: { executeJavaScript: () => observation() },
+        mainFrame: {
+          executeJavaScript: async () => {
+            const res = await observation();
+            return typeof res === 'string' ? { state: res, menuRevealed: false } : res;
+          },
+          executeJavaScriptInIsolatedWorld: async () => null,
+        },
         getURL: () => this.url, setWindowOpenHandler() {},
       });
       windows.push(this);

@@ -11,7 +11,6 @@ const FILE_METADATA_PREFIX = 'PORNGO_FILE:';
 const CREATION_TIME_MAPPING = '%(timestamp>%Y-%m-%dT%H\\:%M\\:%SZ,upload_date>%Y-%m-%dT00\\:00\\:00Z|)s:(?P<meta_creation_time>.+)';
 
 function outputTemplate(directory, videoUrl) {
-  if (process.platform !== 'win32') return OUTPUT_TEMPLATE;
   // Leave room for the separator, video ID, extension and temporary format suffix.
   const idLength = /[?&]viewkey=([a-z0-9]+)/i.exec(videoUrl || '')?.[1].length || 16;
   const available = 259 - path.resolve(directory).length - idLength - 21;
@@ -57,21 +56,18 @@ function publicationDate(record) {
     ? date : null;
 }
 
-function comparablePath(file, platform) {
-  if (platform !== 'win32') return file;
+function comparablePath(file) {
   return file.replace(/^\\\\\?\\UNC\\/i, '\\\\').replace(/^\\\\\?\\/, '').toLowerCase();
 }
 
-async function applyPublicationTime(record, directory, { fs = fsp, platform = process.platform } = {}) {
+async function applyPublicationTime(record, directory, { fs = fsp } = {}) {
   const date = publicationDate(record);
   if (!date) return;
-  const paths = platform === 'win32' ? path.win32 : path.posix;
-  const file = paths.resolve(record.filepath);
-  const destination = paths.resolve(directory);
-  const inDestination = (name, folder) => paths.dirname(comparablePath(name, platform)) ===
-    comparablePath(folder, platform);
+  const file = path.win32.resolve(record.filepath);
+  const destination = path.win32.resolve(directory);
+  const inDestination = (name, folder) => path.win32.dirname(comparablePath(name)) ===
+    comparablePath(folder);
   try {
-    // Only the final media in this task's destination may receive a timestamp.
     if (!inDestination(file, destination)) throw new Error('视频输出路径不在下载目录中。');
     const [realFile, realDirectory] = await Promise.all([fs.realpath(file), fs.realpath(destination)]);
     if (!inDestination(realFile, realDirectory)) throw new Error('视频输出路径不在下载目录中。');
@@ -85,6 +81,6 @@ async function applyPublicationTime(record, directory, { fs = fsp, platform = pr
 }
 
 module.exports = {
-  OUTPUT_TEMPLATE, FILE_METADATA_PREFIX, outputTemplate, artifactYtdlpArgs,
+  FILE_METADATA_PREFIX, outputTemplate, artifactYtdlpArgs,
   parseFileMetadata, publicationDate, applyPublicationTime,
 };
