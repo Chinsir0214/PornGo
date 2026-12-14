@@ -1,5 +1,17 @@
 # 更新日志 / Changelog
 
+## 1.0.2 — 2026-12-14
+
+### 中文
+
+- 清理主进程、下载任务与工具模块中的过度防御性代码、冗余注释及过时的 `DESIGN.md` 文档，保持代码与当前实现一致。
+- 移除仅面向 macOS / Linux 的非 Windows 兼容分支，以及 0.9.7 之前的无 PID 临时目录清理兜底逻辑，使代码聚焦于 Windows 桌面端运行环境。
+
+### English
+
+- Cleaned up over-defensive engineering, redundant comments, and the obsolete `DESIGN.md` document across main, download, and utility modules.
+- Removed non-Windows (macOS / Linux) compatibility shims and the legacy pre-0.9.7 PID-less temp-directory cleanup fallback to keep the codebase focused on Windows desktop.
+
 ## 1.0.1 — 2026-12-02
 
 ### 中文
