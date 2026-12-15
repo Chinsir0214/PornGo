@@ -23,6 +23,8 @@ const quitController = new AbortController();
 
 app.setName('PornGo');
 app.setPath('userData', path.join(app.getPath('appData'), 'PornGo'));
+app.commandLine.appendSwitch('disable-quic');
+app.commandLine.appendSwitch('force-webrtc-ip-handling-policy', 'disable_non_proxied_udp');
 Menu.setApplicationMenu(null);
 const credentialStore = createCredentialStore({
   filePath: path.join(app.getPath('userData'), 'login-credentials.json'), safeStorage,
@@ -40,17 +42,15 @@ function setWindowAppDetails(win) {
   });
 }
 
-function restrictSession(ses) {
+function restrictDevicePermissions(ses) {
   ses.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
   ses.setPermissionCheckHandler(() => false);
-  ses.on('will-download', (event) => event.preventDefault());
 }
 
 function authSession() {
   if (!configuredAuthSession) {
     const auth = session.fromPartition(AUTH_PARTITION);
-    auth.setUserAgent(auth.getUserAgent().replace(/\sElectron\/[^\s]+/, ''));
-    restrictSession(auth);
+    restrictDevicePermissions(auth);
     configuredAuthSession = auth;
   }
   return configuredAuthSession;
@@ -163,7 +163,8 @@ const auth = createAuthController({
 });
 
 app.whenReady().then(() => {
-  restrictSession(session.defaultSession);
+  restrictDevicePermissions(session.defaultSession);
+  session.defaultSession.on('will-download', (event) => event.preventDefault());
   authSession();
   site.sweepOrphans().catch(() => {});
   registerIpc({ ipcMain, app, dialog, getMainWindow: () => mainWindow, auth, resourceParser,

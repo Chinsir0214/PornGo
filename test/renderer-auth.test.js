@@ -31,7 +31,7 @@ test('session status distinguishes verified login, saved data, and no session', 
   onStatus({ cookieCount: 3, loginState: 'unknown', revision: 5 });
   assert.equal(element('session-label').textContent, '内嵌会话已保存');
   assert.equal(element('session-summary').textContent, '会话已保存 · 登录状态待确认');
-  assert.match(element('login-help').textContent, /应用会自动确认并关闭该窗口/);
+  assert.match(element('login-help').textContent, /登录完成后可自行关闭浏览器/);
   onStatus({ cookieCount: 0, loginState: 'empty', revision: 6 });
   assert.equal(element('session-label').textContent, '内嵌会话未保存');
   assert.equal(element('logout-button').hidden, true);

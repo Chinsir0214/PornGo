@@ -12,158 +12,85 @@ function authHarness(t) {
   t.after(auth.stopLoginObservation);
   return { ...fixture, ...auth,
     runStatusTimer: async () => { t.mock.timers.tick(500); await flush(); },
-    tick: () => t.mock.timers.tick(2500),
   };
 }
 
-test('verified login promptly updates the main window, closes only the login window, and preserves confirmation', async (t) => {
+test('browser leaves popups, redirects, frames, page titles and window closure to Chromium', async (t) => {
   const auth = authHarness(t);
-  auth.openLogin();
-  auth.observe(async () => 'verified');
-  auth.windows[0].webContents.emit('did-finish-load');
-  await auth.runStatusTimer();
-  assert.equal(auth.windows[0].destroyed, true);
-  assert.equal(auth.windows[0].closeCalls, 1);
-  assert.deepEqual(auth.events.filter(({ type }) => type !== 'auth:window-changed').map(({ type, result }) => [type, result.loginState]), [
-    ['auth:status-changed', 'verified'], ['auth:closed', 'recently_verified'],
-  ]);
-  assert.equal(auth.events.filter(({ type }) => type === 'auth:window-changed').at(-1).result.windowOpen, false);
-});
-
-test('saved anonymous cookies do not close the login window and same-page polling detects later success', async (t) => {
-  const auth = authHarness(t);
-  auth.openLogin();
-  auth.observe(async () => 'signed_out');
-  auth.windows[0].webContents.emit('did-finish-load');
-  await auth.runStatusTimer();
-  assert.equal(auth.windows[0].closeCalls, 0);
-  assert.equal(auth.events.at(-1).result.loginState, 'signed_out');
-  auth.observe(async () => 'verified');
-  auth.tick();
-  await auth.runStatusTimer();
-  assert.equal(auth.windows[0].destroyed, true);
-  assert.equal(auth.events.at(-1).result.loginState, 'recently_verified');
-});
-
-test('DOM readiness restores the title and a revealed menu is rechecked after 300 ms', async (t) => {
-  const auth = authHarness(t);
+  const template = t.mock.method(auth.options.Menu, 'buildFromTemplate');
   auth.openLogin();
   const win = auth.windows[0];
-  win.webContents.emit('did-start-loading');
-  assert.equal(win.title, 'PornGo · 网页登录（正在加载…）');
-  win.webContents.emit('dom-ready');
-  assert.equal(win.title, 'PornGo · 网页登录');
-  auth.observe(async () => ({ state: 'unknown', menuRevealed: true }));
-  await auth.runStatusTimer();
-  assert.equal(auth.events.at(-1).result.loginState, 'unknown');
-  for (const event of ['did-stop-loading', 'did-fail-load']) {
-    win.webContents.emit('did-start-loading');
-    win.webContents.emit(event);
-    assert.equal(win.title, 'PornGo · 网页登录');
+  const wc = win.webContents;
+  for (const event of ['will-navigate', 'will-redirect', 'will-frame-navigate']) {
+    assert.equal(wc.listenerCount(event), 0);
   }
-  auth.observe(async () => ({ state: 'verified', menuRevealed: false }));
-  t.mock.timers.tick(299);
-  await flush();
-  assert.equal(win.closeCalls, 0);
-  t.mock.timers.tick(1);
-  await flush();
-  assert.equal(win.destroyed, true);
-  assert.equal(auth.events.at(-1).result.loginState, 'recently_verified');
+  assert.equal(wc.openHandler, undefined);
+  assert.equal(win.listenerCount('page-title-updated'), 0);
+  assert.equal(win.listenerCount('close'), 0);
+  const calls = [];
+  wc.navigationHistory.canGoForward = () => false;
+  wc.navigationHistory.canGoBack = () => true;
+  wc.navigationHistory.goBack = () => calls.push('back');
+  wc.navigationHistory.goForward = () => calls.push('forward');
+  wc.reload = () => calls.push('reload');
+  const items = template.mock.calls[0].arguments[0][0].submenu;
+  for (const key of ['Alt+Left', 'Alt+Right', 'F5', 'Alt+Home']) {
+    items.find(item => item.accelerator === key).click();
+  }
+  assert.deepEqual(calls, ['back', 'reload']);
+  assert.equal(auth.loadCalls.length, 2);
+  assert.equal(auth.loadCalls[1].url, auth.loadCalls[0].url);
 });
 
-test('navigation and window closure cancel pending menu rechecks', async (t) => {
+test('browser never retries, shows a modal, or closes on navigation errors', async (t) => {
   const auth = authHarness(t);
+  const errors = t.mock.method(auth.options.dialog, 'showErrorBox');
+  const load = t.mock.method(auth.options.BrowserWindow.prototype, 'loadURL', async () => {
+    throw new Error('ERR_NAME_NOT_RESOLVED');
+  });
   auth.openLogin();
-  const win = auth.windows[0];
-  const probe = t.mock.fn(async () => ({ state: 'unknown', menuRevealed: true }));
-  auth.observe(probe);
-  win.webContents.emit('dom-ready');
-  await auth.runStatusTimer();
-  win.webContents.emit('did-navigate');
-  t.mock.timers.tick(300);
   await flush();
-  assert.equal(probe.mock.callCount(), 1);
-  t.mock.timers.tick(200);
-  await flush();
-  assert.equal(probe.mock.callCount(), 2);
-  auth.closeLoginWindow();
-  await flush();
-  auth.openLogin();
-  t.mock.timers.tick(300);
-  await flush();
-  assert.equal(probe.mock.callCount(), 2);
+  assert.equal(load.mock.callCount(), 1);
+  assert.equal(errors.mock.callCount(), 0);
+  assert.equal(auth.windows[0].closeCalls, 0);
 });
 
-test('autofill starts once per main-frame navigation and falls back to load completion', async (t) => {
+test('status is passive, never autofills or closes, and preserves a confirmed session', async (t) => {
   const auth = authHarness(t);
   const read = t.mock.method(auth.options.credentialStore, 'get');
   auth.openLogin();
-  const contents = auth.windows[0].webContents;
-  contents.emit('dom-ready');
+  const win = auth.windows[0];
+  const probe = t.mock.fn(async () => 'verified');
+  auth.observe(probe);
+  win.webContents.emit('dom-ready');
+  win.webContents.emit('did-stop-loading');
+  await auth.runStatusTimer();
+  assert.equal(auth.events.at(-1).result.loginState, 'verified');
+  t.mock.timers.tick(30000);
   await flush();
-  assert.equal(read.mock.callCount(), 1);
-  contents.emit('did-start-navigation', { isMainFrame: false });
-  contents.emit('did-finish-load');
+  assert.equal(probe.mock.callCount(), 1);
+  assert.equal(read.mock.callCount(), 0);
+  assert.equal(win.closeCalls, 0);
+  win.close();
+  assert.equal(win.destroyed, true);
   await flush();
-  assert.equal(read.mock.callCount(), 1);
-  contents.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false });
-  contents.emit('did-finish-load');
-  await flush();
-  assert.equal(read.mock.callCount(), 1);
-  contents.emit('did-navigate');
-  contents.emit('did-finish-load');
-  await flush();
-  assert.equal(read.mock.callCount(), 2);
+  assert.equal(auth.events.at(-1).result.loginState, 'recently_verified');
 });
 
-test('a slow main-frame navigation invalidates a running menu recheck and suspends old-page polling', async (t) => {
+test('external pages can navigate without receiving site-specific scripts', async (t) => {
   const auth = authHarness(t);
   auth.openLogin();
   const win = auth.windows[0];
-  auth.observe(async () => ({ state: 'unknown', menuRevealed: true }));
-  win.webContents.emit('dom-ready');
-  await auth.runStatusTimer();
-
-  let finishRecheck;
-  auth.observe(() => new Promise((resolve) => { finishRecheck = resolve; }));
-  t.mock.timers.tick(300);
-  await flush();
-  win.webContents.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false });
-  finishRecheck('verified');
-  await flush();
   const probe = t.mock.fn(async () => 'signed_out');
   auth.observe(probe);
-  auth.tick();
-  await flush();
-  assert.equal(win.closeCalls, 0);
-  assert.equal(probe.mock.callCount(), 0);
-
-  win.webContents.emit('did-fail-load', {}, -3, 'ERR_ABORTED', win.url, true);
-  win.webContents.emit('did-stop-loading');
-  auth.tick();
-  await flush();
-  assert.equal(auth.events.at(-1).result.loginState, 'signed_out');
-
-  auth.observe(async () => 'verified');
-  win.webContents.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false });
-  win.webContents.emit('did-navigate');
   win.webContents.emit('dom-ready');
+  win.webContents.emit('did-start-navigation', { isMainFrame: true });
   await auth.runStatusTimer();
-  assert.equal(win.destroyed, true);
-});
-
-test('a stalled status check releases a manually closed window after 400 ms', async (t) => {
-  const auth = authHarness(t);
-  auth.openLogin();
-  auth.observe(() => new Promise(() => {}));
-  const win = auth.windows[0];
-  win.close();
-  t.mock.timers.tick(399);
-  await flush();
-  assert.equal(win.destroyed, false);
-  t.mock.timers.tick(1);
-  await flush();
-  assert.equal(win.destroyed, true);
+  win.url = 'https://example.org/';
+  win.webContents.emit('did-navigate');
+  await auth.runStatusTimer();
+  assert.equal(probe.mock.callCount(), 0);
+  assert.equal(win.closeCalls, 0);
 });
 
 test('an old verification result cannot close a replacement login window', async (t) => {
@@ -225,4 +152,55 @@ test('closing a signed-out login window and reopening advances independent revis
     [true, opened.revision], [false, opened.revision + 1], [true, reopened.revision],
   ]);
   assert.equal(reopened.revision, opened.revision + 2);
+});
+
+test('openLogin immediately reuses session connections and normal cache policy', async (t) => {
+  const calls = [];
+  const ses = {
+    clearStorageData: async () => calls.push('clearStorageData'),
+    forceReloadProxyConfig: async () => calls.push('forceReloadProxyConfig'),
+    clearHostResolverCache: async () => calls.push('clearHostResolverCache'),
+    closeAllConnections: async () => calls.push('closeAllConnections'),
+  };
+  const fixture = authOptions(t, { authSession: () => ses });
+  const auth = createAuthController(fixture.options);
+  t.after(auth.stopLoginObservation);
+
+  auth.openLogin();
+  assert.deepEqual(calls, []);
+  assert.deepEqual(fixture.loadCalls, [{ url: 'https://www.pornhub.com/login', options: undefined }]);
+  auth.closeLoginWindow();
+  await flush();
+  auth.openLogin();
+  assert.equal(fixture.loadCalls.length, 2);
+  assert.deepEqual(calls, []);
+});
+
+test('logout clears storage, clearData, cookies, HTTP cache, auth cache, DNS cache, proxy config, and connections', async (t) => {
+  const calls = [];
+  const removedCookies = [];
+  const ses = {
+    clearStorageData: async () => calls.push('clearStorageData'),
+    clearData: async () => calls.push('clearData'),
+    clearCache: async () => calls.push('clearCache'),
+    clearAuthCache: async () => calls.push('clearAuthCache'),
+    clearHostResolverCache: async () => calls.push('clearHostResolverCache'),
+    forceReloadProxyConfig: async () => calls.push('forceReloadProxyConfig'),
+    closeAllConnections: async () => calls.push('closeAllConnections'),
+    cookies: {
+      get: async () => [{ domain: '.pornhub.com', path: '/', name: 'region', secure: true }],
+      remove: async (url, name) => { removedCookies.push({ url, name }); },
+      flushStore: async () => calls.push('flushStore'),
+    },
+  };
+  const fixture = authOptions(t, { authSession: () => ses });
+  const auth = createAuthController(fixture.options);
+  t.after(auth.stopLoginObservation);
+
+  await auth.logout();
+  for (const method of ['clearStorageData', 'clearData', 'clearCache', 'clearAuthCache',
+    'clearHostResolverCache', 'forceReloadProxyConfig', 'closeAllConnections', 'flushStore']) {
+    assert.equal(calls.filter((name) => name === method).length, 1, method);
+  }
+  assert.deepEqual(removedCookies, [{ url: 'https://pornhub.com/', name: 'region' }]);
 });

@@ -8,6 +8,7 @@ function authOptions(t, overrides = {}) {
   const events = [];
   let cookies = 3;
   let observation = async () => 'unknown';
+  const loadCalls = [];
   class FakeWindow extends EventEmitter {
     constructor() {
       super();
@@ -21,7 +22,8 @@ function authOptions(t, overrides = {}) {
           },
           executeJavaScriptInIsolatedWorld: async () => null,
         },
-        getURL: () => this.url, setWindowOpenHandler() {},
+        getURL: () => this.url, setWindowOpenHandler(handler) { this.openHandler = handler; },
+        navigationHistory: {}, reload() {},
       });
       windows.push(this);
     }
@@ -33,7 +35,7 @@ function authOptions(t, overrides = {}) {
     setTitle(title) { this.title = title; }
     setAutoHideMenuBar() {}
     setMenuBarVisibility() {}
-    async loadURL(url) { this.url = url; }
+    async loadURL(url, options) { this.url = url; loadCalls.push({ url, options }); }
     close() {
       this.closeCalls++;
       let prevented = false;
@@ -43,6 +45,7 @@ function authOptions(t, overrides = {}) {
   }
   const options = {
     BrowserWindow: FakeWindow, Menu: { buildFromTemplate: () => ({ getMenuItemById: () => ({}) }) },
+    dialog: { showMessageBox: async () => ({ response: 0 }), showErrorBox() {} },
     setWindowAppDetails() {}, isQuitting: () => false, isDownloadActive: () => false,
     credentialStore: { status: async () => ({}), revision: () => 0, get: async () => null },
     siteCookies: async () => Array(cookies).fill({}),
@@ -51,7 +54,7 @@ function authOptions(t, overrides = {}) {
       webContents: { send: (type, result) => events.push({ type, result }) } }),
     ...overrides,
   };
-  return { options, windows, events, observe: (fn) => { observation = fn; } };
+  return { options, windows, events, loadCalls, observe: (fn) => { observation = fn; } };
 }
 
 module.exports = { authOptions };

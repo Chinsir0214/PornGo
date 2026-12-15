@@ -1,5 +1,19 @@
 # 更新日志 / Changelog
 
+## 1.0.3 — 2026-12-15
+
+### 中文
+
+- 内嵌登录窗口改用 Chromium 默认的页面跳转、重定向和弹窗行为，移除会阻止第三方验证码加载的网址白名单。
+- 新增“浏览”菜单，支持后退、前进、刷新和返回登录首页。登录后可自行关闭窗口，解析和下载仍共用已保存的网站会话。
+- 停止自动展开账户菜单和自动填入密码。已保存的密码仍可从“账号密码”菜单手动填入。
+
+### English
+
+- Restored Chromium's default navigation, redirects, and popups in the embedded browser. Removed the URL allowlist that could block third-party verification frames.
+- Added a browsing menu with Back, Forward, Refresh, and Return to Sign In. Close the window when ready. Parsing and downloads still share the saved session.
+- The browser no longer opens account menus or fills passwords automatically. Saved credentials remain available from the account menu.
+
 ## 1.0.2 — 2026-12-14
 
 ### 中文

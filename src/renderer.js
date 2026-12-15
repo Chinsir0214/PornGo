@@ -716,7 +716,7 @@
     elements.loginHelp.textContent = verified ? '网站已确认当前登录。解析和下载会使用已保存的会话。'
       : recent ? '最近已在网站确认登录。解析和下载会使用已保存的会话。'
         : signedOut ? '网站显示未登录。请在网页登录窗口重新登录。'
-          : saved ? '在网页登录窗口完成登录后，应用会自动确认并关闭该窗口。解析和下载会使用已保存的会话。'
+          : saved ? '登录完成后可自行关闭浏览器。解析和下载会使用已保存的会话。'
             : '在内嵌窗口登录 Pornhub。解析和下载会自动使用该窗口保存的网站会话。';
     elements.logoutButton.hidden = !saved;
     updateAuthControls();
@@ -902,7 +902,7 @@
     try {
       const result = await api.openLogin();
       if (applyLoginWindowState(result) && loginWindowOpen) {
-        showNotice('登录窗口已打开。完成登录后会自动确认并关闭；若被遮住，可点击“显示登录窗口”。');
+        showNotice('登录窗口已打开。登录完成后可自行关闭浏览器。');
       }
     } catch (error) {
       showNotice(`打开登录窗口失败：${errorMessage(error)}`, 'error');

@@ -1,10 +1,11 @@
 'use strict';
 
-const { inspectSiteLoginState, createRevisionGate, startStatusPolling, resolveObservedLogin } = require('./auth-status');
-const { credentialPageOrigin, readWindowCredentials, fillWindowCredentials } = require('./login-credentials');
+const { inspectSiteLoginState, createRevisionGate, resolveObservedLogin } = require('./auth-status');
+const { readWindowCredentials, fillWindowCredentials } = require('./login-credentials');
 const { isAllowedAuthUrl } = require('./site-client');
 
 const LOGIN_TITLE = 'PornGo · 网页登录';
+const LOGIN_URL = 'https://www.pornhub.com/login';
 
 function createAuthController({ BrowserWindow, Menu, dialog, iconPath, setWindowAppDetails,
   authSession, siteCookies, credentialStore, getMainWindow, isQuitting, isDownloadActive }) {
@@ -13,21 +14,43 @@ function createAuthController({ BrowserWindow, Menu, dialog, iconPath, setWindow
   let loginWindowRevision = 0;
   let clearingSession = null;
   const authRevision = createRevisionGate();
-  let stopAuthPolling = null;
   let recentlyVerifiedLogin = false;
-  let loginClosePending = false;
-  let loginCloseApproved = false;
-  let closeTimer = null;
-  let stopCredentialFill = null;
   let credentialMenu = null;
   let credentialState = {};
+
+  async function resetSessionData(ses) {
+    if (!ses) return;
+    await ses.clearStorageData();
+    const tasks = [
+      ses.clearData?.(),
+      ses.clearCache?.(),
+      ses.clearAuthCache?.(),
+      ses.clearHostResolverCache?.(),
+      ses.forceReloadProxyConfig?.(),
+      ses.closeAllConnections?.(),
+    ].filter(Boolean);
+    if (tasks.length) await Promise.allSettled(tasks);
+    if (typeof ses.cookies?.get === 'function' && typeof ses.cookies?.remove === 'function') {
+      const leftover = await ses.cookies.get({}).catch(() => []);
+      if (Array.isArray(leftover) && leftover.length) {
+        await Promise.allSettled(leftover.map((cookie) => {
+          const domain = String(cookie.domain || '').replace(/^\.+/, '');
+          if (!domain || !cookie.name) return null;
+          const cookiePath = cookie.path && String(cookie.path).startsWith('/') ? cookie.path : '/';
+          const scheme = cookie.secure ? 'https' : 'http';
+          return ses.cookies.remove(`${scheme}://${domain}${cookiePath}`, cookie.name);
+        }).filter(Boolean));
+        await ses.cookies.flushStore?.().catch(() => {});
+      }
+    }
+  }
 
   function publish(channel, value) {
     const main = getMainWindow();
     if (main && !main.isDestroyed()) main.webContents.send(channel, value);
   }
 
-  async function readSessionStatus(revision = authRevision.current(), { revealAccountMenu = false } = {}) {
+  async function readSessionStatus(revision = authRevision.current()) {
     const cookieCount = (await siteCookies()).length;
     if (!authRevision.isCurrent(revision)) return { cookieCount, loginState: 'unknown' };
     if (!cookieCount) {
@@ -35,25 +58,17 @@ function createAuthController({ BrowserWindow, Menu, dialog, iconPath, setWindow
       return { cookieCount, loginState: 'empty' };
     }
     let state = 'unknown';
-    let menuRevealed = false;
     const observingWindow = loginWindow;
     if (observingWindow && observingWindow !== navigatingWindow && !observingWindow.isDestroyed()
         && isAllowedAuthUrl(observingWindow.webContents.getURL())) {
       try {
-        const options = { revealAccountMenu: Boolean(revealAccountMenu) };
         // The WebContents shortcut waits for loading to stop, even after dom-ready.
-        ({ state, menuRevealed } = await observingWindow.webContents.mainFrame.executeJavaScript(
-          `(${inspectSiteLoginState.toString()})(${JSON.stringify(options)})`));
+        ({ state } = await observingWindow.webContents.mainFrame.executeJavaScript(
+          `(${inspectSiteLoginState.toString()})()`));
       } catch {}
     }
     if (!authRevision.isCurrent(revision) || loginWindow !== observingWindow
         || observingWindow?.isDestroyed()) return { cookieCount, loginState: 'unknown' };
-    if (revealAccountMenu && state === 'unknown' && menuRevealed === true && !menuRecheckTimer) {
-      menuRecheckTimer = setTimeout(() => {
-        menuRecheckTimer = null;
-        checkLoginStatus();
-      }, 300);
-    }
     const resolved = resolveObservedLogin(state, recentlyVerifiedLogin);
     recentlyVerifiedLogin = resolved.recentlyVerified;
     return { cookieCount, loginState: resolved.loginState };
@@ -65,54 +80,31 @@ function createAuthController({ BrowserWindow, Menu, dialog, iconPath, setWindow
   }
 
   let authStatusTimer = null;
-  let menuRecheckTimer = null;
-  let pendingCheck = null;
 
-  function checkLoginStatus() {
-    if (!loginWindow || loginWindow === navigatingWindow || loginClosePending || clearingSession || isQuitting()) return;
-    const revision = authRevision.current();
-    if (pendingCheck?.revision === revision) return pendingCheck.promise;
-    const win = loginWindow;
-    const promise = readSessionStatus(revision, { revealAccountMenu: true })
-      .catch(() => ({ cookieCount: null, loginState: 'error' }))
-      .then((result) => {
-        if (!authRevision.isCurrent(revision) || loginWindow !== win || win.isDestroyed()
-            || clearingSession || loginClosePending || isQuitting()) return;
-        publish('auth:status-changed', { ...result, revision });
-        if (result.loginState === 'verified') {
-          loginCloseApproved = true;
-          win.close();
-        }
-      }).finally(() => {
-        if (pendingCheck?.promise === promise) pendingCheck = null;
-      });
-    pendingCheck = { revision, promise };
-    return promise;
-  }
-
-  function invalidateStatusChecks() {
+  function stopLoginObservation() {
     authRevision.begin();
     clearTimeout(authStatusTimer);
-    clearTimeout(menuRecheckTimer);
-    authStatusTimer = menuRecheckTimer = null;
+    authStatusTimer = null;
   }
 
+  // Only read visible sign-in state after page events. Never click or alter the page.
   function scheduleSessionStatusUpdate() {
-    if (loginWindow === navigatingWindow || loginClosePending || clearingSession || isQuitting()) return;
-    invalidateStatusChecks();
-    authStatusTimer = setTimeout(() => {
+    if (!loginWindow || navigatingWindow || clearingSession || isQuitting()) return;
+    stopLoginObservation();
+    const revision = authRevision.current();
+    authStatusTimer = setTimeout(async () => {
       authStatusTimer = null;
-      checkLoginStatus();
+      const result = await readSessionStatus(revision)
+        .catch(() => ({ cookieCount: null, loginState: 'error' }));
+      if (authRevision.isCurrent(revision) && !isQuitting()) {
+        publish('auth:status-changed', { ...result, revision });
+      }
     }, 500);
   }
 
-  function stopLoginObservation() {
-    invalidateStatusChecks();
-    stopAuthPolling?.();
-    stopAuthPolling = null;
-    clearTimeout(closeTimer);
-    closeTimer = null;
-    stopCredentialFill?.();
+  function openHome(win) {
+    // Chromium displays its own error page. A superseded navigation needs no retry.
+    win.loadURL(LOGIN_URL).catch(() => {});
   }
 
   function loginWindowStatus() {
@@ -135,8 +127,6 @@ function createAuthController({ BrowserWindow, Menu, dialog, iconPath, setWindow
       return loginWindowStatus();
     }
     authRevision.begin();
-    loginClosePending = false;
-    loginCloseApproved = false;
     loginWindow = new BrowserWindow({
       title: LOGIN_TITLE,
       icon: iconPath,
@@ -146,7 +136,7 @@ function createAuthController({ BrowserWindow, Menu, dialog, iconPath, setWindow
       minWidth: 700,
       minHeight: 520,
       skipTaskbar: false,
-      autoHideMenuBar: true,
+      autoHideMenuBar: false,
       backgroundColor: '#ffffff',
       webPreferences: {
         session: authSession(),
@@ -157,76 +147,28 @@ function createAuthController({ BrowserWindow, Menu, dialog, iconPath, setWindow
       },
     });
     setWindowAppDetails(loginWindow);
-    setupLoginCredentials(loginWindow);
-    loginWindow.webContents.setWindowOpenHandler(({ url }) => {
-      if (isAllowedAuthUrl(url)) loginWindow.loadURL(url).catch(() => {});
-      return { action: 'deny' };
-    });
-    const guardNavigation = (event, details) => {
-      if (!isAllowedAuthUrl(event.url ?? details)) event.preventDefault();
-    };
-    for (const name of ['will-navigate', 'will-redirect', 'will-frame-navigate']) {
-      loginWindow.webContents.on(name, guardNavigation);
-    }
-
     const win = loginWindow;
-    win.webContents.on('did-start-loading', () => win.setTitle(`${LOGIN_TITLE}（正在加载…）`));
-    for (const name of ['dom-ready', 'did-stop-loading', 'did-fail-load']) {
-      win.webContents.on(name, () => win.setTitle(LOGIN_TITLE));
-    }
-    win.webContents.on('did-start-navigation', (event, _details, inPlace, isMainFrame) => {
-      if (loginWindow === win && (event.isMainFrame ?? isMainFrame)
-          && !(event.isSameDocument ?? inPlace)) {
-        // Until commit, mainFrame still exposes the outgoing document.
+    setupBrowserMenu(win);
+    const contents = win.webContents;
+    contents.on('did-start-navigation', (event) => {
+      if (loginWindow === win && event.isMainFrame && !event.isSameDocument) {
         navigatingWindow = win;
-        invalidateStatusChecks();
+        stopLoginObservation();
       }
     });
-    const resumeStatusChecks = () => {
+    const resume = () => {
       if (loginWindow !== win) return;
       navigatingWindow = null;
       scheduleSessionStatusUpdate();
     };
-    win.webContents.on('did-navigate', resumeStatusChecks);
-    win.webContents.on('did-stop-loading', () => {
-      if (navigatingWindow === win) resumeStatusChecks(); // Aborted navigation without a commit.
-    });
-    for (const name of ['dom-ready', 'did-finish-load', 'did-navigate-in-page']) {
-      win.webContents.on(name, scheduleSessionStatusUpdate);
-    }
-    stopAuthPolling = startStatusPolling(checkLoginStatus);
-
-    loginWindow.on('page-title-updated', (event) => event.preventDefault());
-    loginWindow.on('close', (event) => {
-      if (isQuitting()) return;
-      if (clearingSession || loginCloseApproved) return;
-      event.preventDefault();
-      if (loginClosePending) return;
-      loginClosePending = true;
+    contents.on('did-navigate', resume);
+    contents.on('did-stop-loading', resume);
+    contents.on('dom-ready', scheduleSessionStatusUpdate);
+    contents.on('did-navigate-in-page', scheduleSessionStatusUpdate);
+    win.on('closed', async () => {
+      if (loginWindow !== win) return;
+      loginWindow = navigatingWindow = credentialMenu = null;
       stopLoginObservation();
-      const closingWindow = loginWindow;
-      const revision = authRevision.begin();
-      Promise.race([
-        readSessionStatus(revision),
-        new Promise((resolve) => { closeTimer = setTimeout(resolve, 400); }),
-      ]).catch(() => {}).finally(() => {
-        if (loginWindow !== closingWindow) return;
-        clearTimeout(closeTimer);
-        closeTimer = null;
-        if (!closingWindow.isDestroyed()) {
-          loginClosePending = false;
-          loginCloseApproved = true;
-          closingWindow.close();
-        }
-      });
-    });
-    loginWindow.on('closed', async () => {
-      loginWindow = null;
-      navigatingWindow = null;
-      loginClosePending = false;
-      loginCloseApproved = false;
-      stopLoginObservation();
-      stopCredentialFill = credentialMenu = null;
       const revision = authRevision.current();
       publishLoginWindowStatus();
       if (clearingSession || isQuitting()) return;
@@ -238,19 +180,12 @@ function createAuthController({ BrowserWindow, Menu, dialog, iconPath, setWindow
     const status = publishLoginWindowStatus();
     win.show();
     win.focus();
-    win.loadURL('https://www.pornhub.com/login').catch((error) => {
-      if (loginWindow !== win || win.isDestroyed()) return;
-      dialog.showErrorBox('网页登录失败', String(error.message || error));
-      win.close();
-    });
+    openHome(win);
     return status;
   }
 
   function closeLoginWindow() {
-    if (loginWindow && !loginWindow.isDestroyed()) {
-      loginCloseApproved = true;
-      loginWindow.close();
-    }
+    if (loginWindow && !loginWindow.isDestroyed()) loginWindow.close();
   }
 
   function logout() {
@@ -258,7 +193,7 @@ function createAuthController({ BrowserWindow, Menu, dialog, iconPath, setWindow
     authRevision.begin();
     clearingSession = Promise.resolve().then(async () => {
       closeLoginWindow();
-      await authSession().clearStorageData();
+      await resetSessionData(authSession());
       recentlyVerifiedLogin = false;
       return sessionStatus();
     }).finally(() => { clearingSession = null; syncCredentialMenu(); });
@@ -317,46 +252,8 @@ function createAuthController({ BrowserWindow, Menu, dialog, iconPath, setWindow
     return publishCredentialsStatus();
   }
 
-  function setupLoginCredentials(win) {
-    let fillTimer = null;
-    let generation = 0;
-    let fillStartedForNavigation = false;
-    const stopFill = () => {
-      generation++;
-      clearInterval(fillTimer);
-      fillTimer = null;
-    };
-    stopCredentialFill = stopFill;
-    const startFill = () => {
-      if (fillStartedForNavigation || navigatingWindow === win || loginClosePending || clearingSession) return;
-      if (isQuitting() || win.isDestroyed() || !credentialPageOrigin(win.webContents.getURL())) return;
-      fillStartedForNavigation = true;
-      const page = generation;
-      let attempts = 0;
-      let busy = false;
-      const attemptFill = async () => {
-        if (busy || page !== generation) return;
-        if (win.isDestroyed() || loginWindow !== win || ++attempts > 20) { stopFill(); return; }
-        busy = true;
-        try {
-          const result = await fillWindowCredentials(win, credentialStore, { automatic: true });
-          if (page === generation && !result.retryable) stopFill();
-        } catch {
-          if (page === generation) stopFill();
-        } finally { busy = false; }
-      };
-      fillTimer = setInterval(attemptFill, 500);
-      attemptFill();
-    };
-    win.webContents.on('dom-ready', startFill);
-    win.webContents.on('did-finish-load', startFill);
-    win.webContents.on('did-start-navigation', (event, _details, _inPlace, isMainFrame) => {
-      if (event.isMainFrame ?? isMainFrame) {
-        stopFill();
-        fillStartedForNavigation = false;
-      }
-    });
-    win.on('closed', stopFill);
+  function setupBrowserMenu(win) {
+    const history = win.webContents.navigationHistory;
     const menuAction = (action, message) => async () => {
       try {
         await action();
@@ -366,6 +263,16 @@ function createAuthController({ BrowserWindow, Menu, dialog, iconPath, setWindow
       }
     };
     credentialMenu = Menu.buildFromTemplate([{
+      label: '浏览', submenu: [
+        { label: '后退', accelerator: 'Alt+Left', click: () => { if (history.canGoBack()) history.goBack(); } },
+        { label: '前进', accelerator: 'Alt+Right', click: () => { if (history.canGoForward()) history.goForward(); } },
+        { label: '刷新', accelerator: 'F5', click: () => win.webContents.reload() },
+        { role: 'reload', visible: false, acceleratorWorksWhenHidden: true },
+        { label: '登录首页', accelerator: 'Alt+Home', click: () => openHome(win) },
+        { type: 'separator' },
+        { role: 'close', label: '关闭窗口' },
+      ],
+    }, {
       label: '账号密码', submenu: [
         { id: 'save', enabled: false, label: '保存当前填写的账号密码', accelerator: 'CommandOrControl+Shift+S',
           click: menuAction(saveLoginCredentials, '账号密码已加密保存在本机。') },
@@ -374,7 +281,7 @@ function createAuthController({ BrowserWindow, Menu, dialog, iconPath, setWindow
         { id: 'delete', enabled: false, label: '删除保存的账号密码', click: async () => {
           if (win.isDestroyed()) return;
           const result = await dialog.showMessageBox(win, { type: 'question',
-            message: '删除保存的账号密码？', detail: '删除后不会再自动填充。当前网站登录会话仍会保留。',
+            message: '删除保存的账号密码？', detail: '当前网站登录会话仍会保留。',
             buttons: ['取消', '删除'], defaultId: 0, cancelId: 0 });
           if (result.response === 1 && !win.isDestroyed() && !isDownloadActive()) await menuAction(deleteLoginCredentials, '保存的账号密码已删除。')();
         } },
