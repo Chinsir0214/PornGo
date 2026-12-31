@@ -10,7 +10,7 @@ function credentialPageOrigin(rawUrl) {
   } catch { return null; }
 }
 
-function accessLoginFields({ origin, action, username = '', password = '', onlyEmpty = true }) {
+function accessLoginFields({ origin, action, username = '', password = '' }) {
   if (window !== window.top || location.origin !== origin || !/^\/login\/?$/.test(location.pathname)) return null;
   const visible = (node) => node && !node.disabled && !node.readOnly
     && node.getClientRects().length > 0 && getComputedStyle(node).visibility !== 'hidden'
@@ -19,20 +19,16 @@ function accessLoginFields({ origin, action, username = '', password = '', onlyE
   if (passwords.length !== 1) return null;
   const passwordField = passwords[0];
   const form = passwordField.form;
-  if (!form || /new-password/i.test(passwordField.autocomplete)
-      || /(?:confirm|repeat|new[_-]?password)/i.test(`${passwordField.name} ${passwordField.id}`)) return null;
-  const formAction = Element.prototype.getAttribute.call(form, 'action') || location.href;
-  if (new URL(formAction, document.baseURI || location.href).origin !== origin
-      || /(?:register|signup|reset|change.?password)/i.test(formAction)) return null;
-  const usernames = [...form.querySelectorAll('input')].filter((node) => visible(node)
-    && /^(?:text|email|tel)$/.test(node.type)
-    && (node.autocomplete === 'username' || /^(?:username|email|login|identifier)$/i.test(node.name)
-      || /^(?:username|email|login|identifier)$/i.test(node.id)));
-  if (usernames.length !== 1) return null;
-  const usernameField = usernames[0];
+  if (!form) return null;
+  const actionUrl = form.getAttribute('action') || location.href;
+  if (new URL(actionUrl, document.baseURI || location.href).origin !== origin) return null;
+  const usernameKey = /^(?:username|email|login|identifier)$/i;
+  const usernameField = [...form.querySelectorAll('input')].find((node) =>
+    /^(text|email|tel)$/.test(node.type) && visible(node)
+    && (node.autocomplete === 'username' || usernameKey.test(node.name) || usernameKey.test(node.id)));
+  if (!usernameField) return null;
   if (action === 'read') return { origin, username: usernameField.value, password: passwordField.value };
   if (action !== 'fill') return null;
-  if (onlyEmpty && (usernameField.value || passwordField.value)) return { status: 'already_populated' };
   const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
   for (const [field, value] of [[usernameField, username], [passwordField, password]]) {
     setValue.call(field, value);
@@ -65,29 +61,27 @@ async function readWindowCredentials(win) {
   return result;
 }
 
-async function fillWindowCredentials(win, store, { automatic = false } = {}) {
+async function fillWindowCredentials(win, store) {
   function outcome(status) {
-    return { filled: status === 'filled', status, retryable: status === 'not_found' || status === 'stale' };
+    return { filled: status === 'filled', status };
   }
   if (win.isDestroyed()) return outcome('stale');
   const frame = win.webContents.mainFrame;
-  const revision = store.revision();
   const origin = credentialPageOrigin(win.webContents.getURL());
   if (!origin) return outcome('wrong_origin');
-  const stale = () => win.isDestroyed() || store.revision() !== revision || win.webContents.mainFrame !== frame
+  const stale = () => win.isDestroyed() || win.webContents.mainFrame !== frame
     || credentialPageOrigin(win.webContents.getURL()) !== origin;
   const record = await store.get(origin);
   if (stale()) return outcome('stale');
   if (!record) return outcome('no_credentials');
   let result;
   try {
-    result = await executeLoginScript(frame, { ...record, origin, action: 'fill', onlyEmpty: automatic });
+    result = await executeLoginScript(frame, { ...record, origin, action: 'fill' });
   } catch {
     return outcome(stale() ? 'stale' : 'not_found');
   }
   if (stale()) return outcome('stale');
-  if (result?.filled === true) return outcome('filled');
-  return outcome(result?.status === 'already_populated' ? 'already_populated' : 'not_found');
+  return outcome(result?.filled ? 'filled' : 'not_found');
 }
 
 module.exports = { credentialPageOrigin, accessLoginFields, readWindowCredentials, fillWindowCredentials };

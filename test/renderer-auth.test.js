@@ -18,7 +18,7 @@ test('session status distinguishes verified login, saved data, and no session', 
   assert.equal(element('session-summary').textContent, '已登录');
   assert.equal(element('session-pill').dataset.state, 'verified');
 
-  resolveInitial({ cookieCount: 0, loginState: 'empty' });
+  resolveInitial({ cookieCount: 0, loginState: 'empty', revision: 0 });
   await new Promise(setImmediate);
   assert.equal(element('session-label').textContent, '网站已确认登录', 'stale initial status must not overwrite live status');
 
@@ -35,6 +35,18 @@ test('session status distinguishes verified login, saved data, and no session', 
   onStatus({ cookieCount: 0, loginState: 'empty', revision: 6 });
   assert.equal(element('session-label').textContent, '内嵌会话未保存');
   assert.equal(element('logout-button').hidden, true);
+});
+
+test('unversioned session updates do not reset the last accepted revision', async () => {
+  let onStatus;
+  const { element } = createRendererHarness({
+    onSessionStatusChanged: (callback) => { onStatus = callback; },
+  });
+  await new Promise(setImmediate);
+  onStatus({ cookieCount: 1, loginState: 'verified', revision: 5 });
+  onStatus({ cookieCount: 1, loginState: 'recently_verified' });
+  onStatus({ cookieCount: 0, loginState: 'empty', revision: 4 });
+  assert.equal(element('session-summary').textContent, '最近确认登录');
 });
 
 test('automatic login closure before the open IPC reply keeps the confirmed status and closed-window button', async () => {

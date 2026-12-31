@@ -138,26 +138,16 @@ function htmlAttributes(tag) {
 
 function videoTitlesFromHtml(html, resource) {
   const source = String(html);
-  const assignment = /\b(?:var|let|const)\s+VIDEO_SHOW\s*=\s*\{/.exec(source);
+  const assignment = /\b(?:var|let|const)\s+VIDEO_SHOW\s*=\s*/.exec(source);
+  if (!assignment) return null;
+  const script = source.slice(assignment.index + assignment[0].length).split('</script>', 1)[0];
+  // Skip quoted strings so a literal "};" in the title cannot end the assignment.
+  const end = /"(?:\\.|[^"\\])*"|}(?=\s*(?:;|$))/g;
   let config;
-  if (assignment) {
-    const start = assignment.index + assignment[0].length - 1;
-    let depth = 0;
-    let quoted = false;
-    let escaped = false;
-    for (let index = start; index < source.length; index++) {
-      const character = source[index];
-      if (quoted) {
-        if (escaped) escaped = false;
-        else if (character === '\\') escaped = true;
-        else if (character === '"') quoted = false;
-      } else if (character === '"') quoted = true;
-      else if (character === '{') depth++;
-      else if (character === '}' && --depth === 0) {
-        try { config = JSON.parse(source.slice(start, index + 1)); } catch {}
-        break;
-      }
-    }
+  for (const token of script.matchAll(end)) {
+    if (token[0] !== '}') continue;
+    try { config = JSON.parse(script.slice(0, token.index + 1)); } catch { return null; }
+    break;
   }
   // Login/error redirects and unrelated video pages must never rename this video.
   if (!config || config.vkey !== resource.id) return null;
@@ -189,31 +179,31 @@ async function preferredVideoTitle(inputUrl, fetchPage, isCancelled = () => fals
   const resource = normalizeResourceUrl(inputUrl);
   if (resource.kind !== 'video') return null;
   const chineseUrl = resource.url.replace('://www.', '://cn.');
-  const seen = new Set();
-  let original = '';
-  let traditional = '';
-  const pages = [{ url: chineseUrl, language: 'simplified' }];
-  while (pages.length && seen.size < 4 && !isCancelled()) {
-    const page = pages.shift();
-    if (seen.has(page.url)) continue;
-    seen.add(page.url);
-    let titles;
-    try { titles = videoTitlesFromHtml(await fetchPage(page.url), resource); }
-    catch {}
+  async function lookup(url) {
     if (isCancelled()) return null;
-    if (!titles) {
-      if (page.url === chineseUrl) pages.push({ url: resource.url });
-      continue;
-    }
-    original ||= titles.original;
-    if (titles.language === 'simplified' && titles.translated) return titles.translated;
-    if (titles.language === 'traditional') traditional ||= titles.translated;
-    for (const alternate of titles.alternatives) {
-      if (!seen.has(alternate.url) && !pages.some((page) => page.url === alternate.url)) pages.push(alternate);
-    }
-    pages.sort((a, b) => (a.language === 'traditional') - (b.language === 'traditional'));
+    try {
+      const html = await fetchPage(url);
+      return isCancelled() ? null : videoTitlesFromHtml(html, resource);
+    } catch { return null; }
   }
-  return isCancelled() ? null : traditional || original || null;
+
+  const localized = await lookup(chineseUrl);
+  const page = localized || await lookup(resource.url);
+  if (!page) return null;
+  if (page.language === 'simplified' && page.translated) return page.translated;
+
+  let traditional = page.language === 'traditional' && page.translated;
+  for (const language of ['simplified', 'traditional']) {
+    if (language === 'traditional' && traditional) break;
+    const alternate = page.alternatives.find((link) => link.language === language
+      && link.url !== chineseUrl && (localized || link.url !== resource.url));
+    if (!alternate) continue;
+    const other = await lookup(alternate.url);
+    if (isCancelled()) return null;
+    if (other?.language === 'simplified' && other.translated) return other.translated;
+    if (other?.language === 'traditional') traditional ||= other.translated;
+  }
+  return traditional || page.original || null;
 }
 
 function isSiteCookie(cookie) {

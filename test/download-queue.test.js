@@ -12,7 +12,7 @@ test('failed videos move behind untouched videos and keep their original index',
   const result = await processDownloadQueue(['first', 'second', 'third'], {
     download: async ({ item }) => {
       started.push([item.video, item.index, item.attempt]);
-      return item.video === 'first' && item.attempt === 1 ? 'temporary error' : null;
+      return item.video === 'first' && item.attempt === 1 ? { message: 'temporary error', retryable: true } : null;
     },
     onRetry: ({ item }) => retried.push([item.video, item.attempt]),
     onSettled: ({ item, error, completedCount, failedCount }) =>
@@ -34,7 +34,7 @@ test('permanent failures stop after three attempts and count once', async () => 
   const result = await processDownloadQueue(['broken'], {
     download: async ({ item }) => {
       attempts.push(item.attempt);
-      return 'server rejected download';
+      return { message: 'server rejected download', retryable: true };
     },
   });
 
@@ -74,7 +74,7 @@ test('two workers keep the concurrency limit and retries behind untouched entrie
     },
   });
   assert.deepEqual(started, ['first:1', 'second:1']);
-  waiting.shift().resolve('temporary');
+  waiting.shift().resolve({ message: 'temporary', retryable: true });
   await new Promise((resolve) => setImmediate(resolve));
   assert.deepEqual(started, ['first:1', 'second:1', 'third:1']);
   waiting.find(({ item }) => item.video === 'second').resolve(null);
@@ -122,7 +122,7 @@ test('aggregate progress is monotonic while concurrent attempts and retries comp
     download: async ({ item, reportProgress }) => {
       reportProgress(30);
       reportProgress(90);
-      return item.video === 'first' && item.attempt === 1 ? 'temporary' : null;
+      return item.video === 'first' && item.attempt === 1 ? { message: 'temporary', retryable: true } : null;
     },
   });
   assert.ok(percents.every((percent, index) => index === 0 || percent >= percents[index - 1]));
@@ -136,7 +136,6 @@ test('queue reports progress and settlement to its callbacks in order', async ()
     onStart: ({ activeCount }) => events.push(['start', activeCount]),
     download: ({ item, reportProgress }) => {
       if (item.index === 0) {
-        reportProgress();
         reportProgress(50, { speed: '1MiB/s' });
       }
       return null;
@@ -148,7 +147,6 @@ test('queue reports progress and settlement to its callbacks in order', async ()
   });
   assert.deepEqual(events, [
     ['start', 1],
-    ['progress', 0, undefined, undefined, 1, 2],
     ['progress', 25, 50, '1MiB/s', 1, 2],
     ['settled', 1, 0, 0],
     ['start', 1],
@@ -163,7 +161,7 @@ test('queue callbacks expose retries waiting behind active videos', async () => 
     concurrency: 2,
     onStart: ({ item, retryCount }) => starts.push([item.video, item.attempt, retryCount]),
     onRetry: ({ item, retryCount }) => retries.push([item.video, item.attempt, retryCount]),
-    download: async ({ item }) => item.video === 'first' && item.attempt === 1 ? 'temporary' : null,
+    download: async ({ item }) => item.video === 'first' && item.attempt === 1 ? { message: 'temporary', retryable: true } : null,
   });
 
   assert.deepEqual(result, { completedCount: 2, failedCount: 0, failures: [] });

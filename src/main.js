@@ -1,9 +1,9 @@
 'use strict';
 
-const { app, BrowserWindow, dialog, ipcMain, Menu, session, safeStorage, utilityProcess } = require('electron');
+const { app, BrowserWindow, dialog, ipcMain, Menu, session, safeStorage } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
-const { createDownloadWorker } = require('./download-worker-client');
+const { captureMetadata, runDownloadProcess } = require('./download-process');
 const { createResourceParser } = require('./resource-parser');
 const { createDownloadTasks } = require('./download-tasks');
 const { createCredentialStore } = require('./credential-store');
@@ -116,24 +116,21 @@ function toolSettings(cookieFile) {
   return { binary: toolPaths.binary, baseArgs: args, packaged: app.isPackaged };
 }
 
-const downloadWorker = createDownloadWorker(() => utilityProcess.fork(
-  path.join(__dirname, 'download-worker.js'), [], { serviceName: 'PornGo Downloads', stdio: 'ignore' },
-));
 const pendingMetadata = new Set();
 const site = createSiteClient({ authSession, quitSignal: quitController.signal });
 
-function captureMetadata(resource, batch) {
+function fetchMetadata(resource, batch) {
   if (quitting) throw new Error('应用正在退出。');
   const operation = site.createCookieFile().then(async (cookieFile) => {
     try {
-      return await downloadWorker.request('metadata', { ...toolSettings(cookieFile.file), url: resource.url, batch });
+      return await captureMetadata({ ...toolSettings(cookieFile.file), url: resource.url, batch }, quitController.signal);
     } finally { await cookieFile.cleanup().catch(() => {}); }
   });
   pendingMetadata.add(operation);
   return operation.finally(() => pendingMetadata.delete(operation));
 }
 
-const resourceParser = createResourceParser({ fetchSitePage: site.fetchSitePage, captureMetadata });
+const resourceParser = createResourceParser({ fetchSitePage: site.fetchSitePage, captureMetadata: fetchMetadata });
 
 function emitDownload(event) {
   if (mainWindow && !mainWindow.isDestroyed()) {
@@ -141,19 +138,16 @@ function emitDownload(event) {
   }
 }
 
-async function downloadOne(task, { video }, reportProgress) {
-  const result = await downloadWorker.request('download', {
-    ...toolSettings(task.cookieFile.file), video: { url: video.url, downloadTitle: video.downloadTitle },
-    directory: task.directory, format: task.format, fragmentConcurrency: task.fragmentConcurrency,
-  }, { group: task.taskId, progress: reportProgress });
-  if (result.fileName) video.downloadFileName = result.fileName;
-  return result.error;
+function downloadOne(task, item, reportProgress) {
+  return runDownloadProcess(task, item, reportProgress, {
+    ...toolSettings(task.cookieFile.file), signal: task.abortController.signal,
+  });
 }
 
 const downloadTasks = createDownloadTasks({
   getSnapshot: resourceParser.getSnapshot, resolveVideoTitle: resourceParser.resolveVideoTitle,
   emitDownload, createCookieFile: site.createCookieFile, onBusyChange: () => auth.syncCredentialMenu(),
-  downloadOne, cancelRunning: downloadWorker.cancel,
+  downloadOne,
 });
 
 const auth = createAuthController({
@@ -184,7 +178,7 @@ app.on('before-quit', (event) => {
   auth.stopLoginObservation();
   let timer;
   const cleanup = async () => {
-    await Promise.allSettled([downloadTasks.close(), downloadWorker.close(), ...pendingMetadata]);
+    await Promise.allSettled([downloadTasks.close(), ...pendingMetadata]);
     await site.cleanupCookieDirs();
   };
   const deadline = new Promise((resolve) => {

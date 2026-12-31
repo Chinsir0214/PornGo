@@ -50,10 +50,8 @@ test('encrypted credentials survive reopening, can be replaced and deleted, and 
   }
   await assert.rejects(reopened.get('https://example.com'), /不允许/);
   await assert.rejects(reopened.get('https://www.pornhub.com.evil.test'), /不允许/);
-  const version = reopened.revision();
   const replacement = { ...record, username: 'new-synthetic-user' };
   await reopened.save(replacement);
-  assert.ok(reopened.revision() > version);
   assert.deepEqual(await reopened.get(record.origin), replacement);
   await assert.rejects(reopened.save({ ...record, origin: 'http://www.pornhub.com' }), /有效/);
   await reopened.remove();
@@ -154,16 +152,14 @@ function fakeWindow() {
   return { win, calls, navigate: (next) => { url = next; } };
 }
 
-test('fill cancels after navigation, frame replacement or credential deletion during decryption', async () => {
+test('fill cancels after navigation or frame replacement during decryption', async () => {
   for (const mutate of [
     (fixture) => fixture.navigate('https://evil.test/login'),
     (fixture) => { fixture.win.webContents.mainFrame = {}; },
-    (_fixture, state) => { state.revision++; },
   ]) {
     const fixture = fakeWindow();
-    const state = { revision: 0 };
-    const store = { revision: () => state.revision, get: async () => { mutate(fixture, state); return record; } };
-    assert.deepEqual(await fillWindowCredentials(fixture.win, store), { filled: false, status: 'stale', retryable: true });
+    const store = { get: async () => { mutate(fixture); return record; } };
+    assert.deepEqual(await fillWindowCredentials(fixture.win, store), { filled: false, status: 'stale' });
     assert.equal(fixture.calls.length, 0);
   }
 });
@@ -211,22 +207,4 @@ test('every credential IPC rejects the remote login page and main-window subfram
   }
   handlers.get('auth:credentials-status')({ sender: trustedContents, senderFrame: trustedContents.mainFrame });
   assert.equal(calls, 1);
-});
-
-test('deleting credentials while the login form is being read invalidates the pending save', async (t) => {
-  const { store } = await storeHarness(t);
-  await store.save(record);
-  const fixture = authOptions(t, { credentialStore: store });
-  const auth = createAuthController(fixture.options);
-  t.after(auth.stopLoginObservation);
-  auth.openLogin();
-  const win = fixture.windows[0];
-  win.url = record.origin + '/login';
-  let finishRead;
-  win.webContents.mainFrame.executeJavaScriptInIsolatedWorld = () => new Promise((resolve) => { finishRead = resolve; });
-  const saving = auth.saveLoginCredentials();
-  await auth.deleteLoginCredentials();
-  finishRead(record);
-  await assert.rejects(saving, /保存已被删除或覆盖/);
-  assert.equal(await store.get(record.origin), null);
 });

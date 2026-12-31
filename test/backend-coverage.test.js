@@ -12,7 +12,7 @@ const { registerIpc } = require('../src/ipc-handlers');
 const origin = 'https://www.pornhub.com';
 const videoUrl = origin + '/view_video.php?viewkey=ph1234';
 
-function loginForm(action = '/login', autocomplete = 'current-password') {
+function loginForm(action = '/login', identity = { autocomplete: 'username' }) {
   class Element {
     getAttribute(name) { return name === 'action' ? action : null; }
   }
@@ -26,10 +26,16 @@ function loginForm(action = '/login', autocomplete = 'current-password') {
   const form = new Element();
   const field = (type, name, autocomplete) =>
     Object.assign(new HTMLInputElement(), { type, name, autocomplete, form });
-  const username = field('text', 'username', 'username');
-  const password = field('password', 'password', autocomplete);
+  const username = Object.assign(field('text', '', ''), identity);
+  const password = field('password', 'password', 'current-password');
+  for (const input of [username, password]) {
+    Object.defineProperty(input, 'value', {
+      get() { return this.text; },
+      set() { assert.fail('controlled input intercepted direct assignment'); },
+    });
+  }
   form.action = field('text', 'action', ''); // Named input shadows the form's action property.
-  form.querySelectorAll = () => [username, password, form.action];
+  form.querySelectorAll = () => [form.action, username, password];
   const window = {};
   window.top = window;
   return vm.runInNewContext('(' + accessLoginFields.toString() + ')', {
@@ -39,36 +45,37 @@ function loginForm(action = '/login', autocomplete = 'current-password') {
   });
 }
 
-test('fills and reads a login form even with an input named action', () => {
-  const access = loginForm();
+test('login skips unrelated inputs and uses the native setter for controlled fields', () => {
   const credentials = { origin, username: 'alice', password: 'example' };
-  assert.equal(access({ ...credentials, action: 'fill' }).filled, true);
-  assert.deepEqual({ ...access({ origin, action: 'read' }) }, credentials);
-});
-
-test('rejects clobbered external actions, new passwords, signup and reset forms', () => {
-  for (const access of [loginForm('https://evil.example/login'), loginForm('/login', 'new-password'),
-    loginForm('/signup'), loginForm('/reset')]) {
-    for (const action of ['read', 'fill']) assert.equal(access({ origin, action }), null);
+  for (const identity of [{ autocomplete: 'username' }, { name: 'Email' }, { id: 'identifier' }]) {
+    const access = loginForm('/login', identity);
+    assert.equal(access({ ...credentials, action: 'fill' }).filled, true);
+    assert.deepEqual({ ...access({ origin, action: 'read' }) }, credentials);
   }
+  assert.equal(loginForm('/login', { name: 'search' })({ ...credentials, action: 'fill' }), null);
 });
 
-test('video parsing resolves the Chinese title and retains the latest five snapshots', async () => {
+test('rejects a login form posting to another origin', () => {
+  const access = loginForm('https://evil.example/login');
+  for (const action of ['read', 'fill']) assert.equal(access({ origin, action }), null);
+});
+
+test('video parsing resolves the Chinese title and retains the latest twenty snapshots', async () => {
   const parser = createResourceParser({
     captureMetadata: async () => ({ id: 'ph1234', title: 'Original', formats: [] }),
     fetchSitePage: async () => '<html lang="zh-CN"><script>var VIDEO_SHOW = '
       + '{"vkey":"ph1234","videoTitleOriginal":"Original","videoTitleTranslated":"中文标题"};</script></html>',
   });
   const ids = [];
-  for (let i = 0; i < 6; i++) {
+  for (let i = 0; i < 21; i++) {
     const result = await parser.parse(videoUrl);
     assert.equal(result.kind, 'video');
     assert.equal(result.title, '中文标题');
     ids.push(result.snapshotId);
-    if (i === 4) assert.ok(parser.getSnapshot(ids[0]));
+    if (i === 19) assert.ok(parser.getSnapshot(ids[0]));
   }
   assert.equal(parser.getSnapshot(ids[0]), undefined);
-  assert.equal(new Set(ids).size, 6);
+  assert.equal(new Set(ids).size, 21);
   for (const id of ids.slice(1)) assert.equal(parser.getSnapshot(id).videos[0].downloadTitle, '中文标题');
 });
 

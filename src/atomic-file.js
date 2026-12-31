@@ -18,7 +18,7 @@ function createAsyncQueue() {
 
 /**
  * @param {string} filePath
- * @param {Parameters<import("node:fs/promises").FileHandle["writeFile"]>[0]} data
+ * @param {string | Uint8Array} data
  * @param {{mode?: import("node:fs").Mode}} [options]
  */
 async function atomicWriteFile(filePath, data, { mode } = {}) {

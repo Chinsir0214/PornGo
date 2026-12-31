@@ -63,6 +63,20 @@ test('a traditional first response still searches advertised simplified variants
     : page('zh-Hans', '简体标题')), '简体标题');
 });
 
+test('a failed simplified alternate falls back to the advertised traditional page without following more links', async () => {
+  const calls = [];
+  const hans = url + '&lang=zh-Hans';
+  const hant = url + '&lang=zh-Hant';
+  const title = await preferredVideoTitle(url, async (requested) => {
+    calls.push(requested);
+    if (requested === cnUrl) return page('en', '', 'Original', alternate('zh-Hant', hant) + alternate('zh-Hans', hans));
+    if (requested === hans) throw new Error('Unavailable');
+    return page('zh-Hant', '繁體標題', 'Original', alternate('zh-CN', url + '&lang=zh-CN'));
+  });
+  assert.equal(title, '繁體標題');
+  assert.deepEqual(calls, [cnUrl, hans, hant]);
+});
+
 test('missing, unchanged, or non-Chinese translations fall back to uploader original title', async () => {
   for (const [language, translated] of [['cn', ''], ['cn', 'Original title'], ['en', 'English translation'], ['ja', '日本語']]) {
     assert.equal(await preferredVideoTitle(url, async () => page(language, translated)), 'Original title');
@@ -220,7 +234,7 @@ test('overlapping parses of the same resource retain their own results until evi
   assert.equal(parser.getSnapshot(newer.snapshotId).videos[0].title, 'New title');
   assert.equal(parser.getSnapshot(older.snapshotId).videos[0].title, 'Old title');
 
-  for (let i = 0; i < 4; i++) await parser.parse(url);
+  for (let i = 0; i < 19; i++) await parser.parse(url);
   assert.equal(parser.getSnapshot(newer.snapshotId), undefined);
   assert.equal(parser.getSnapshot(older.snapshotId).title, 'Old title');
 });

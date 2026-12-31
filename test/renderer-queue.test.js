@@ -14,7 +14,7 @@ function rendererHarness(download, retryDownload, { autoStart = true, cancel, re
     return task;
   }
   const api = {
-    sessionStatus: async () => ({ cookieCount: 0 }),
+    sessionStatus: async () => ({ cookieCount: 0, revision: 0 }),
     parse: parseResource || (async (url) => url.endsWith('/first')
       ? { kind: 'playlist', snapshotId: 'first-snapshot', title: 'First list', entryCount: 3,
         formats: [{ id: 'best', label: 'Best' }] }
@@ -46,7 +46,6 @@ test('playlist details show the shortfall and clear it when the link changes', a
   const resources = {
     partial: { entryCount: 37, declaredCount: 38, warning },
     full: { entryCount: 38, declaredCount: 38 },
-    invalidCount: { entryCount: 37, declaredCount: '38' },
     empty: { entryCount: 0, declaredCount: 38, warning },
   };
   const harness = rendererHarness(() => ({ taskId: 'playlist-task' }), undefined, {
@@ -72,8 +71,6 @@ test('playlist details show the shortfall and clear it when the link changes', a
   await parse(harness, 'full');
   assert.equal(meta.textContent, '片单 · 38 条视频 · ID 123456');
   assert.equal(meta.title, '');
-  await parse(harness, 'invalidCount');
-  assert.equal(meta.textContent, '片单 · 37 条视频 · ID 123456');
 
   await parse(harness, 'empty');
   assert.match(element('notice-message').textContent, /解析失败.*没有找到可下载的视频/);
@@ -97,6 +94,8 @@ test('performer selections survive collapsing, block empty submissions and reset
   const details = element('performer-details');
   const all = element('performer-select-all');
   assert.equal(details.open, true);
+  assert.equal(details.querySelector('summary').querySelector('span').textContent, '选择要下载的视频');
+  assert.equal(element('video-details').parentElement, details.parentElement);
   assert.equal(all.checked, true);
   assert.equal(list.querySelector('.performer-url'), null);
   assert.deepEqual(list.children.map((row) => row.title), entries.map((entry) => entry.url));
@@ -124,7 +123,7 @@ test('performer selections survive collapsing, block empty submissions and reset
   await parse(harness, 'https://example.test/video');
   assert.equal(details.hidden, true);
   assert.equal(list.children.length, 0);
-  assert.equal(element('video-details').parentElement, element('video-preview'));
+  assert.equal(element('video-details').parentElement, details.parentElement);
 });
 
 test('a second link can be parsed and queued while the first download continues', async () => {

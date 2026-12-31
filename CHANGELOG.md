@@ -1,5 +1,19 @@
 # 更新日志 / Changelog
 
+## 1.1.0 — 2026-12-31
+
+### 中文
+
+- 拆分渲染进程为独立模块（外壳与主题、账户与凭据、资源解析、下载控制、任务队列、失败重试），精简明星页视频折叠栏结构与样式，并移除不可达的窄屏样式和二次进度合帧逻辑。
+- 移除独立的 `utilityProcess` 下载工作进程桥接层，改由主进程直接异步管理 `yt-dlp` 子进程并保留 150ms 进度节流与 Windows 进程树终止机制。
+- 清理登录表单、会话重置、凭据存储、任务调度、发布时间写入及中文标题提取中的过度防御代码与死分支，统一任务错误格式与快照缓存上限，保留全部安全边界与加密机制。
+
+### English
+
+- Split the renderer into focused modules (shell & theme, auth & credentials, resource parsing, download controls, queue/history, and failed retries), refined the performer video disclosure layout, and removed unreachable narrow-viewport CSS and redundant animation-frame progress batching.
+- Removed the separate `utilityProcess` download worker bridge so the main process directly manages `yt-dlp` child processes asynchronously while keeping 150ms progress throttling and Windows process-tree termination.
+- Cleaned up over-defensive logic and dead branches across login form handling, session reset, credential storage, task scheduling, publication-time stamping, and Chinese title lookup, unified task error objects and snapshot caching, and preserved all security boundaries and local encryption.
+
 ## 1.0.3 — 2026-12-15
 
 ### 中文

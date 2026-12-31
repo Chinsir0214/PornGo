@@ -20,7 +20,7 @@ function safeFolderName(value, maxLength) {
 function createDownloadTasks({
   getSnapshot, emitDownload, onBusyChange = () => {}, createCookieFile, resolveVideoTitle, downloadOne,
   validateDownloadDirectory = validateDirectory, mkdir = fsp.mkdir, realpath = fsp.realpath,
-  processDownloadQueue = processQueue, cancelRunning, createTaskId = randomUUID,
+  processDownloadQueue = processQueue, createTaskId = randomUUID,
 }) {
   let activeDownload = null;
   let closing = false;
@@ -39,7 +39,8 @@ function createDownloadTasks({
   function createTask({ videos, ...settings }) {
     return {
       ...settings, taskId: createTaskId(), videos: videos.map((video) => ({ ...video })),
-      cookieFile: null, abortController: new AbortController(), cancelled: false, cancelOperations: Promise.resolve(),
+      cookieFile: null, abortController: new AbortController(),
+      get cancelled() { return this.abortController.signal.aborted; },
       completedCount: 0, failedCount: 0, percent: 0,
     };
   }
@@ -49,7 +50,29 @@ function createDownloadTasks({
     const settledItems = new Set();
     const failedItems = new Map();
     const activeVideos = new Map();
-    const activeVideoSnapshot = () => [...activeVideos.values()].sort((a, b) => a.itemIndex - b.itemIndex);
+    let waitingRetries = 0;
+
+    function reportItem({ index, attempt }, state, percent, retryCount, fields = {}, details = {}) {
+      const video = task.videos[index];
+      const itemIndex = index + 1;
+      const update = { itemIndex, title: video.title, ...fields };
+      if (state === 'downloading') activeVideos.set(index, update);
+      else activeVideos.delete(index);
+      task.percent = percent;
+      waitingRetries = retryCount;
+      const retry = state === 'retry';
+      emitDownload({
+        ...details, taskId: task.taskId, type: retry ? 'retry' : 'progress', percent,
+        completedCount: task.completedCount, failedCount: task.failedCount,
+        activeCount: activeVideos.size, retryCount, itemCount: task.videos.length,
+        activeVideos: [...activeVideos.values()].sort((a, b) => a.itemIndex - b.itemIndex),
+        ...(retry || state === 'downloading' ? {
+          itemIndex, currentTitle: video.title, attempt, maxAttempts: MAX_DOWNLOAD_ATTEMPTS,
+        } : {}),
+        itemUpdate: { ...update, state, attempt, maxAttempts: MAX_DOWNLOAD_ATTEMPTS },
+      });
+    }
+
     try {
       task.cookieFile = await createCookieFile();
       const { failures } = await processDownloadQueue(task.videos, {
@@ -58,14 +81,11 @@ function createDownloadTasks({
         download: async ({ item, reportProgress }) => {
           const { signal } = task.abortController;
           if (signal.aborted) return null;
-          try {
-            await resolveVideoTitle(item.video, { signal });
-          } catch (error) {
-            if (signal.aborted) return null;
-            throw error;
-          }
+          await resolveVideoTitle(item.video, { signal });
           if (signal.aborted) return null;
-          reportProgress();
+          if (activeVideos.get(item.index)?.title !== item.video.title) {
+            reportItem(item, 'downloading', task.percent, waitingRetries);
+          }
           if (task.videoConcurrency === 1) return downloadOne(task, item, reportProgress);
           const file = path.join(path.dirname(task.cookieFile.file), randomUUID() + '.txt');
           try {
@@ -76,67 +96,27 @@ function createDownloadTasks({
             await fsp.rm(file, { force: true });
           }
         },
-        onProgress: ({ item: { video, index, attempt }, percent, itemPercent, details }) => {
-          task.percent = percent;
-          const previous = activeVideos.get(index);
-          const activeVideo = {
-            itemIndex: index + 1, title: video.title,
-            speed: details.speed ?? previous?.speed ?? '', eta: details.eta ?? previous?.eta ?? '',
-            percent: itemPercent ?? previous?.percent,
-          };
-          activeVideos.set(index, activeVideo);
-          emitDownload({
-            taskId: task.taskId, type: 'progress', ...details,
-            percent, itemIndex: index + 1, itemCount: task.videos.length,
-            currentTitle: video.title, attempt, maxAttempts: MAX_DOWNLOAD_ATTEMPTS,
-            retryCount: details.retryCount, activeVideos: activeVideoSnapshot(),
-            itemUpdate: { ...activeVideo, state: 'downloading', attempt, maxAttempts: MAX_DOWNLOAD_ATTEMPTS },
+        onStart: ({ item, percent, retryCount }) => reportItem(item, 'downloading', percent, retryCount),
+        onProgress: ({ item, percent, itemPercent, details }) => {
+          const previous = activeVideos.get(item.index);
+          reportItem(item, 'downloading', percent, details.retryCount, {
+            percent: itemPercent, speed: details.speed ?? previous.speed, eta: details.eta ?? previous.eta,
+          }, details);
+        },
+        onRetry: ({ item, error, percent, retryCount }) => {
+          reportItem(item, 'retry', percent, retryCount, { error }, {
+            message: '下载失败，已加入队列末尾等待第 ' + item.attempt + ' 次尝试：' + error,
           });
         },
-        onStart: ({ item: { video, index, attempt }, percent, activeCount, retryCount }) => {
-          task.percent = percent;
-          const activeVideo = { itemIndex: index + 1, title: video.title, speed: '', eta: '' };
-          activeVideos.set(index, activeVideo);
-          emitDownload({
-            taskId: task.taskId, type: 'progress',
-            percent, activeCount,
-            retryCount,
-            itemIndex: index + 1, itemCount: task.videos.length,
-            currentTitle: video.title, completedCount: task.completedCount,
-            failedCount: task.failedCount, attempt, maxAttempts: MAX_DOWNLOAD_ATTEMPTS,
-            activeVideos: activeVideoSnapshot(),
-            itemUpdate: { ...activeVideo, state: 'downloading', attempt, maxAttempts: MAX_DOWNLOAD_ATTEMPTS },
-          });
-        },
-        onRetry: ({ item: { video, index, attempt }, error, percent, activeCount, retryCount }) => {
-          task.percent = percent;
-          activeVideos.delete(index);
-          emitDownload({
-            taskId: task.taskId, type: 'retry',
-            percent, activeCount, retryCount, message: `下载失败，已加入队列末尾等待第 ${attempt} 次尝试：${error}`,
-            itemIndex: index + 1, itemCount: task.videos.length,
-            currentTitle: video.title, completedCount: task.completedCount,
-            failedCount: task.failedCount, attempt, maxAttempts: MAX_DOWNLOAD_ATTEMPTS,
-            activeVideos: activeVideoSnapshot(),
-            itemUpdate: { itemIndex: index + 1, title: video.title, state: 'retry',
-              error: String(error), attempt, maxAttempts: MAX_DOWNLOAD_ATTEMPTS },
-          });
-        },
-        onSettled: ({ item: { index, attempt }, error, completedCount, failedCount, percent, retryCount }) => {
-          settledItems.add(index);
-          if (error) failedItems.set(index, String(error));
-          const previous = activeVideos.get(index);
-          activeVideos.delete(index);
+        onSettled: ({ item, error, completedCount, failedCount, percent, retryCount }) => {
+          settledItems.add(item.index);
+          if (error) failedItems.set(item.index, error);
           task.completedCount = completedCount;
           task.failedCount = failedCount;
-          task.percent = percent;
-          emitDownload({ taskId: task.taskId, type: 'progress', percent,
-            completedCount, failedCount, activeCount: activeVideos.size,
-            retryCount, itemCount: task.videos.length, activeVideos: activeVideoSnapshot(),
-            itemUpdate: { itemIndex: index + 1, title: task.videos[index].title,
-              state: error ? 'failed' : 'completed', error: error ? String(error) : '',
-              percent: error ? previous?.percent : 100, attempt, maxAttempts: MAX_DOWNLOAD_ATTEMPTS,
-              fileName: task.videos[index].downloadFileName } });
+          reportItem(item, error ? 'failed' : 'completed', percent, retryCount, {
+            error: error || '', percent: error ? activeVideos.get(item.index)?.percent : 100,
+            fileName: task.videos[item.index].downloadFileName,
+          });
         },
       });
       const type = task.cancelled ? 'cancelled'
@@ -158,21 +138,17 @@ function createDownloadTasks({
         message: String(error.message || error), percent: task.percent,
         itemCount: task.videos.length, completedCount: task.completedCount,
         failedCount: task.failedCount };
-    } finally {
-      try {
-        await task.cancelOperations;
-      } finally {
-        try {
-          if (task.cookieFile) {
-            try { await task.cookieFile.cleanup(); } catch {}
-          }
-          emitDownload({ ...terminalEvent, ...finishFailedBatch(task, settledItems, failedItems) });
-        } finally {
-          if (activeDownload === task) activeDownload = null;
-          pumpDownloadQueue();
-          onBusyChange();
-        }
+    }
+
+    try {
+      if (task.cookieFile) {
+        try { await task.cookieFile.cleanup(); } catch {}
       }
+      emitDownload({ ...terminalEvent, ...finishFailedBatch(task, settledItems, failedItems) });
+    } finally {
+      activeDownload = null;
+      pumpDownloadQueue();
+      onBusyChange();
     }
   }
 
@@ -267,7 +243,6 @@ function createDownloadTasks({
       const folder = `${safeFolderName(parsed.title, 60)} [${safeFolderName(parsed.id, 32)}]`;
       const base = await realpath(directory);
       const batchDir = path.join(base, folder);
-      for (const video of videos) outputTemplate(batchDir, video.url);
       await mkdir(batchDir, { recursive: true });
       directory = await realpath(batchDir);
       if (path.relative(base, path.dirname(directory)) !== '') {
@@ -324,13 +299,8 @@ function createDownloadTasks({
 
   function cancelDownload(taskId) {
     if (activeDownload && activeDownload.taskId === taskId) {
-      const task = activeDownload;
-      if (task.cancelled) return task.cancelOperations;
-      task.cancelled = true;
-      task.abortController.abort();
-      task.cancelOperations = Promise.resolve().then(() => cancelRunning(task.taskId));
-      task.cancelOperations.catch(() => {});
-      return task.cancelOperations;
+      activeDownload.abortController.abort();
+      return true;
     }
     return removeQueuedDownload(taskId);
   }

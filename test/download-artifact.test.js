@@ -96,7 +96,7 @@ function downloadHarness({ timeError = null } = {}) {
       await new Promise(setImmediate);
       if (timeError) throw new Error(timeError);
     },
-    binary: 'fake-yt-dlp', baseArgs: [], launchError: (error) => error.message,
+    binary: 'fake-yt-dlp', baseArgs: [],
     spawnProcess: (_tool, args) => {
       calls.push(args);
       child = new EventEmitter();
@@ -143,7 +143,7 @@ test('failed downloads never change file time and time failures are returned to 
   const record = { filepath: 'downloads/sample.mp4', upload_date: '20240924' };
   harness.child().stdout.emit('data', Buffer.from(FILE_METADATA_PREFIX + JSON.stringify(record) + '\n'));
   harness.child().emit('close', 1);
-  assert.match(await pending, /下载失败/);
+  assert.match((await pending).message, /下载失败/);
   assert.equal(harness.timeCalls.length, 0);
   assert.equal(harness.video.downloadFileName, 'sample.mp4');
   const failing = downloadHarness({ timeError: 'write denied' });
@@ -169,12 +169,18 @@ test('Windows timestamps accept case differences and extended-length paths', asy
   let updated;
   await applyPublicationTime({ filepath, upload_date: '20240924' }, directory, {
     fs: {
-      realpath: async (name) => name,
-      stat: async () => ({ isFile: () => true, atime: new Date(0) }),
+      lstat: async () => ({ isFile: () => true, atime: new Date(0) }),
       utimes: async (name) => { updated = name; },
     },
   });
   assert.equal(updated, filepath);
+});
+
+test('publication time rejects symbolic links before changing timestamps', async () => {
+  const directory = 'C:\\Downloads';
+  const filepath = path.win32.join(directory, 'link.mp4');
+  const fs = { lstat: async () => ({ isFile: () => false }), utimes: () => assert.fail('unexpected timestamp write') };
+  await assert.rejects(applyPublicationTime({ filepath, upload_date: '20240924' }, directory, { fs }), /不是普通文件/);
 });
 
 test('Windows title budget shrinks beyond the path threshold with a 40 byte floor',

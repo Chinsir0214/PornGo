@@ -25,7 +25,6 @@ function mainQueueHarness(overrides = {}) {
     processDownloadQueue: (videos, callbacks) => new Promise((resolve) => { runs.push({ resolve, callbacks, videos }); }),
     downloadOne: (task) => Promise.resolve(task),
     resolveVideoTitle: async () => {},
-    cancelRunning: async () => {},
     emitDownload: (event) => events.push(event),
     createTaskId: () => 'task-' + ++nextId,
     ...overrides,
@@ -40,22 +39,20 @@ const request = (snapshotId) => ({
 const flush = () => new Promise(setImmediate);
 
 test('closing the queue aborts active work, waits for cookie cleanup and never starts a waiting batch', async () => {
-  const cancelled = [];
   let cleanups = 0;
   let finishCleanup;
   const queue = mainQueueHarness({
-    cancelRunning: async (id) => { cancelled.push(id); },
     createCookieFile: async () => ({ file: 'test', cleanup: async () => {
       cleanups++;
       await new Promise((resolve) => { finishCleanup = resolve; });
     } }),
   });
-  const first = await queue.startDownload(request('snapshot-a'));
+  await queue.startDownload(request('snapshot-a'));
   await queue.startDownload(request('snapshot-b'));
   let closed = false;
   const closing = queue.close().then(() => { closed = true; });
   await assert.rejects(queue.startDownload(request('snapshot-a')), /退出/);
-  assert.deepEqual(cancelled, [first.taskId]);
+  assert.equal(queue.runs[0].callbacks.isCancelled(), true);
   queue.runs[0].resolve({ failures: [] });
   await flush();
   assert.equal(cleanups, 1);
@@ -95,6 +92,7 @@ test('cancellation while resolving a batch video title prevents starting the dow
   let titleSignal;
   let spawned = false;
   const queue = mainQueueHarness({
+    processDownloadQueue: undefined,
     resolveVideoTitle: (_video, { signal }) => {
       titleSignal = signal;
       return new Promise((_resolve, reject) => {
@@ -105,14 +103,12 @@ test('cancellation while resolving a batch video title prevents starting the dow
   });
   const first = await queue.startDownload(request('snapshot-a'));
   await flush();
-  const pending = queue.runs[0].callbacks.download({ item: { video: {} }, reportProgress() {} });
   assert.equal(titleSignal.aborted, false);
   await queue.cancelDownload(first.taskId);
   assert.equal(titleSignal.aborted, true);
-  assert.equal(await pending, null);
-  assert.equal(spawned, false);
-  queue.runs[0].resolve({ failures: [] });
   await flush();
+  assert.equal(spawned, false);
+  assert.equal(queue.events.at(-1).type, 'cancelled');
 });
 
 test('failure and cancellation of the active task still start the next queued URL', async () => {
@@ -224,7 +220,7 @@ test('all final failures retain their original settings and retry only selected 
   const retry = await queue.retryDownload({ taskId: original.taskId, itemIndices: [5, 2], directory: 'wrong', formatId: 'best' });
   await flush();
   assert.deepEqual(Array.from(queue.runs[1].videos, (video) => video.url), ['https://example.test/video-1', 'https://example.test/video-4']);
-  const invoke = () => queue.runs[1].callbacks.download({ item: {}, reportProgress() {} });
+  const invoke = () => queue.runs[1].callbacks.download({ item: { video: {} }, reportProgress() {} });
   const [retryTask, sibling] = await Promise.all([invoke(), invoke()]);
   assert.notEqual(retryTask.cookieFile.file, sibling.cookieFile.file);
   assert.deepEqual(await fs.readdir(directory), ['cookies.txt']);
@@ -297,7 +293,7 @@ test('task events expose real per-video progress, retry errors and completed fil
     processDownloadQueue: undefined,
     downloadOne: async (_task, item, reportProgress) => {
       reportProgress(40, { speed: '2MiB/s', eta: '00:10' });
-      if (item.index === 1) return 'Connection dropped';
+      if (item.index === 1) return { message: 'Connection dropped', retryable: true };
       item.video.downloadFileName = 'A [123].mp4';
       return null;
     },

@@ -61,8 +61,8 @@
   /** @returns {(revision?: number) => boolean} */
   function createRevisionGuard() {
     let latest = -1;
-    return (revision) => {
-      if (revision === undefined || !Number.isInteger(revision)) return true;
+    return (revision = NaN) => {
+      if (!Number.isInteger(revision)) return true;
       if (revision < latest) return false;
       latest = revision;
       return true;

@@ -56,28 +56,16 @@ function publicationDate(record) {
     ? date : null;
 }
 
-function comparablePath(file) {
-  return file.replace(/^\\\\\?\\UNC\\/i, '\\\\').replace(/^\\\\\?\\/, '').toLowerCase();
-}
-
 async function applyPublicationTime(record, directory, { fs = fsp } = {}) {
   const date = publicationDate(record);
   if (!date) return;
-  const file = path.win32.resolve(record.filepath);
-  const destination = path.win32.resolve(directory);
-  const inDestination = (name, folder) => path.win32.dirname(comparablePath(name)) ===
-    comparablePath(folder);
-  try {
-    if (!inDestination(file, destination)) throw new Error('视频输出路径不在下载目录中。');
-    const [realFile, realDirectory] = await Promise.all([fs.realpath(file), fs.realpath(destination)]);
-    if (!inDestination(realFile, realDirectory)) throw new Error('视频输出路径不在下载目录中。');
-    const stat = await fs.stat(realFile);
-    if (!stat.isFile()) throw new Error('视频输出路径不是文件。');
-    await fs.utimes(realFile, stat.atime, date);
-  } catch (error) {
-    error.retryable = false;
-    throw error;
+  const file = path.win32.toNamespacedPath(record.filepath);
+  if (path.win32.relative(path.win32.toNamespacedPath(directory), path.win32.dirname(file)) !== '') {
+    throw new Error('视频输出路径不在下载目录中。');
   }
+  const stat = await fs.lstat(file);
+  if (!stat.isFile()) throw new Error('视频输出路径不是普通文件。');
+  await fs.utimes(file, stat.atime, date);
 }
 
 module.exports = {

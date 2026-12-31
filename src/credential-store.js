@@ -18,7 +18,6 @@ function validCredential(value) {
 
 function createCredentialStore({ filePath, safeStorage }) {
   const serialize = createAsyncQueue();
-  let revision = 0;
   const available = () => {
     try {
       return safeStorage.isEncryptionAvailable() === true;
@@ -59,7 +58,6 @@ function createCredentialStore({ filePath, safeStorage }) {
   }
   return {
     status: () => serialize(readStatus),
-    revision: () => revision,
     async get(origin) {
       if (!isCredentialOrigin(origin)) throw new Error('不允许在此网站使用保存的账号密码。');
       return serialize(async () => {
@@ -67,12 +65,8 @@ function createCredentialStore({ filePath, safeStorage }) {
         return data === null ? null : { ...decrypt(data), origin };
       });
     },
-    save(record, { expectedRevision } = {}) {
-      if (Number.isInteger(expectedRevision) && expectedRevision !== revision) {
-        return Promise.reject(new Error('保存已被删除或覆盖，请重新读取表单后再试。'));
-      }
+    save(record) {
       if (!validCredential(record)) return Promise.reject(new Error('请输入有效的账号和密码。'));
-      revision++;
       return serialize(async () => {
         requireEncryption();
         let encrypted;
@@ -92,7 +86,6 @@ function createCredentialStore({ filePath, safeStorage }) {
       });
     },
     remove() {
-      revision++;
       return serialize(async () => {
         try { await fs.unlink(filePath); } catch (error) {
           if (error.code !== 'ENOENT') throw new Error('无法删除保存的账号密码。', { cause: error });

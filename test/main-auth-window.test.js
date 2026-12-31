@@ -176,31 +176,18 @@ test('openLogin immediately reuses session connections and normal cache policy',
   assert.deepEqual(calls, []);
 });
 
-test('logout clears storage, clearData, cookies, HTTP cache, auth cache, DNS cache, proxy config, and connections', async (t) => {
+test('logout clears site storage, HTTP and auth caches and closes connections', async (t) => {
   const calls = [];
-  const removedCookies = [];
   const ses = {
     clearStorageData: async () => calls.push('clearStorageData'),
-    clearData: async () => calls.push('clearData'),
     clearCache: async () => calls.push('clearCache'),
     clearAuthCache: async () => calls.push('clearAuthCache'),
-    clearHostResolverCache: async () => calls.push('clearHostResolverCache'),
-    forceReloadProxyConfig: async () => calls.push('forceReloadProxyConfig'),
     closeAllConnections: async () => calls.push('closeAllConnections'),
-    cookies: {
-      get: async () => [{ domain: '.pornhub.com', path: '/', name: 'region', secure: true }],
-      remove: async (url, name) => { removedCookies.push({ url, name }); },
-      flushStore: async () => calls.push('flushStore'),
-    },
   };
   const fixture = authOptions(t, { authSession: () => ses });
   const auth = createAuthController(fixture.options);
   t.after(auth.stopLoginObservation);
 
   await auth.logout();
-  for (const method of ['clearStorageData', 'clearData', 'clearCache', 'clearAuthCache',
-    'clearHostResolverCache', 'forceReloadProxyConfig', 'closeAllConnections', 'flushStore']) {
-    assert.equal(calls.filter((name) => name === method).length, 1, method);
-  }
-  assert.deepEqual(removedCookies, [{ url: 'https://pornhub.com/', name: 'region' }]);
+  assert.deepEqual(calls.sort(), ['clearAuthCache', 'clearCache', 'clearStorageData', 'closeAllConnections']);
 });

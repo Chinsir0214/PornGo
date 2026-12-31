@@ -13,7 +13,7 @@ test('renderer delegates URL validation and keeps batch concurrency when editing
   let saved = JSON.stringify({ fragmentConcurrency: '1', videoConcurrency: '2' });
   const parsedUrls = [];
   const api = {
-    sessionStatus: async () => ({ cookieCount: 0 }),
+    sessionStatus: async () => ({ cookieCount: 0, revision: 0 }),
     parse: async (input) => {
       parsedUrls.push(input);
       if (networkFailure) throw new Error('连接超时');

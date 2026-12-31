@@ -8,6 +8,12 @@
     <link rel="stylesheet" href="./styles.css" />
     <script defer src="./renderer-format.js"></script>
     <script defer src="./renderer-dom.js"></script>
+    <script defer src="./renderer-shell.js"></script>
+    <script defer src="./renderer-auth.js"></script>
+    <script defer src="./renderer-resource.js"></script>
+    <script defer src="./renderer-failed.js"></script>
+    <script defer src="./renderer-queue.js"></script>
+    <script defer src="./renderer-downloads.js"></script>
     <script defer src="./renderer.js"></script>
   </head>
   <body>
@@ -106,22 +112,21 @@
               <span class="empty-video-icon" aria-hidden="true"><svg class="ui-icon ui-icon--play"><use href="#icon-play"></use></svg></span>
               <span>解析后，内容信息会显示在这里</span>
             </p>
-            <div id="video-preview">
-              <span id="video-details" class="video-details" hidden>
-                <span id="thumbnail-frame" class="thumbnail-frame">
-                  <img id="video-thumbnail" alt="视频封面" hidden />
-                  <span id="thumbnail-placeholder" class="thumbnail-placeholder" aria-hidden="true"><svg class="ui-icon ui-icon--play"><use href="#icon-play"></use></svg><svg class="ui-icon ui-icon--batch"><use href="#icon-folder"></use></svg></span>
-                </span>
-                <span class="video-copy">
-                  <span id="resource-kind" class="video-kicker">已解析的视频</span>
-                  <strong id="parsed-title" class="text-ellipsis"></strong>
-                  <span id="video-meta" class="video-meta"></span>
-                  <span id="performer-selection-count" class="performer-selection-count" hidden></span>
-                </span>
+            <span id="video-details" class="video-details" hidden>
+              <span id="thumbnail-frame" class="thumbnail-frame">
+                <img id="video-thumbnail" alt="视频封面" hidden />
+                <span id="thumbnail-placeholder" class="thumbnail-placeholder" aria-hidden="true"><svg class="ui-icon ui-icon--play"><use href="#icon-play"></use></svg><svg class="ui-icon ui-icon--batch"><use href="#icon-folder"></use></svg></span>
               </span>
-            </div>
+              <span class="video-copy">
+                <span id="resource-kind" class="video-kicker">已解析的视频</span>
+                <strong id="parsed-title" class="text-ellipsis"></strong>
+                <span id="video-meta" class="video-meta"></span>
+                <span id="performer-selection-count" class="performer-selection-count" hidden></span>
+              </span>
+            </span>
             <details id="performer-details" class="performer-details" hidden>
-              <summary id="performer-heading" class="performer-heading">
+              <summary class="performer-heading">
+                <span>选择要下载的视频</span>
                 <span class="performer-disclosure">
                   <span class="performer-expand">展开列表</span><span class="performer-collapse">收起列表</span>
                   <svg class="ui-icon ui-icon--chevron-down" aria-hidden="true"><use href="#icon-chevron-down"></use></svg>

@@ -93,6 +93,14 @@ class Element extends EventTargetStub {
     if (name.startsWith('data-')) delete this.dataset[dataKey(name)];
   }
 
+  closest(selector) {
+    const selectors = selector.split(',').map((part) => part.trim());
+    for (let node = this; node; node = node.parentElement) {
+      if (selectors.some((part) => node.matches(part))) return node;
+    }
+    return null;
+  }
+
   matches(selector) {
     if (selector.startsWith('.')) return this.classList.contains(selector.slice(1));
     if (selector.startsWith('#')) return this.getAttribute('id') === selector.slice(1);
@@ -197,12 +205,12 @@ function createRendererHarness(api = {}, windowOverrides = {}) {
     toggleMaximizeWindow: async () => ({ maximized: false }),
     closeWindow: async () => {},
     onWindowState: () => () => {},
-    openLogin: async () => ({ windowOpen: false }),
+    openLogin: async () => ({ windowOpen: false, revision: 0 }),
     onLoginWindowChanged: () => () => {},
     onLoginClosed: () => () => {},
     onSessionStatusChanged: () => () => {},
-    sessionStatus: async () => ({ cookieCount: 0 }),
-    logout: async () => ({ cookieCount: 0 }),
+    sessionStatus: async () => ({ cookieCount: 0, revision: 0 }),
+    logout: async () => ({ cookieCount: 0, revision: 1 }),
     credentialsStatus: async () => ({ available: false, saved: false }),
     saveCredentials: async () => {},
     fillCredentials: async () => ({ filled: false }),

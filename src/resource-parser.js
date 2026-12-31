@@ -7,7 +7,7 @@ const {
 } = require('./pornhub');
 const { formatOptions, formatsFromInfo } = require('./ytdlp-protocol');
 
-const MAX_SNAPSHOTS = 5;
+const MAX_SNAPSHOTS = 20;
 const BATCH_FORMATS = formatOptions([1080, 720, 480, 240]);
 
 function batchEntries(info) {
@@ -50,19 +50,16 @@ function readMetadata(output, batch) {
 
 function createResourceParser({ fetchSitePage, captureMetadata }) {
   const snapshots = new Map();
-  let latestRequest = 0;
-  let latestSnapshot;
 
-  function remember(resource, requestId) {
+  function remember(resource) {
     const snapshotId = randomUUID();
     snapshots.set(snapshotId, resource);
     if (snapshots.size > MAX_SNAPSHOTS) snapshots.delete(snapshots.keys().next().value);
-    if (requestId === latestRequest) latestSnapshot = { id: snapshotId, resource };
     return snapshotId;
   }
 
-  function batchSnapshot(requestId, resource, title, videos, thumbnail) {
-    const snapshotId = remember({ ...resource, title, videos }, requestId);
+  function batchSnapshot(resource, title, videos, thumbnail) {
+    const snapshotId = remember({ ...resource, title, videos });
     return { snapshotId, kind: resource.kind, id: resource.id, title, thumbnail,
       entryCount: videos.length, formats: BATCH_FORMATS,
       ...(resource.kind === 'pornstar' && { entries: videos.map(({ title, url }) => ({ title, url })) }) };
@@ -80,12 +77,11 @@ function createResourceParser({ fetchSitePage, captureMetadata }) {
   }
 
   async function parse(inputUrl, { signal } = {}) {
-    const requestId = ++latestRequest;
     signal?.throwIfAborted();
     const resource = normalizeResourceUrl(inputUrl);
     if (resource.kind === 'playlist') {
       const { title, videos, ...availability } = await parsePlaylist(resource, fetchSitePage, { signal });
-      return { ...batchSnapshot(requestId, resource, title, videos), ...availability };
+      return { ...batchSnapshot(resource, title, videos), ...availability };
     }
     const batch = resource.kind !== 'video';
     const info = await captureMetadata(resource, batch);
@@ -99,7 +95,7 @@ function createResourceParser({ fetchSitePage, captureMetadata }) {
         signal?.throwIfAborted();
         title = pageDisplayTitle(html, 'pornstar', title);
       }
-      return batchSnapshot(requestId, resource, title, videos, thumbnail);
+      return batchSnapshot(resource, title, videos, thumbnail);
     }
     if (typeof info.id === 'string' && info.id.length && info.id.toLowerCase() !== resource.id.toLowerCase()) {
       throw new Error('下载工具返回的视频 ID 与请求的链接不一致，请检查网页是否重定向。');
@@ -107,13 +103,13 @@ function createResourceParser({ fetchSitePage, captureMetadata }) {
     const video = { url: resource.url, title: String(info.title) };
     await resolveVideoTitle(video, { signal });
     signal?.throwIfAborted();
-    const snapshotId = remember({ ...resource, title: video.title, videos: [video] }, requestId);
+    const snapshotId = remember({ ...resource, title: video.title, videos: [video] });
     return { snapshotId, kind: 'video', id: resource.id, title: video.title, thumbnail,
       duration: info.duration, formats: info.formats };
   }
 
   function getSnapshot(id) {
-    return snapshots.get(id) ?? (latestSnapshot?.id === id ? latestSnapshot?.resource : undefined);
+    return snapshots.get(id);
   }
 
   return { parse, getSnapshot, resolveVideoTitle };

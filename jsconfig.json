@@ -1,6 +1,7 @@
 {
   "compilerOptions": {
     "allowJs": true,
+    // Opt in with @ts-check for atomic-file, download-directory, playlist, renderer-format and ytdlp-protocol.
     "checkJs": false,
     "module": "Node16",
     "moduleResolution": "Node16",

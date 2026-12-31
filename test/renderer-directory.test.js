@@ -34,8 +34,8 @@ test('folder picker remains disabled during unrelated control updates and opens 
 test('clearing a saved session requires the app dialog confirmation', async () => {
   let logoutCalls = 0;
   const { element } = createRendererHarness({
-    sessionStatus: async () => ({ cookieCount: 1 }),
-    logout: async () => { logoutCalls++; return { cookieCount: 0 }; },
+    sessionStatus: async () => ({ cookieCount: 1, revision: 0 }),
+    logout: async () => { logoutCalls++; return { cookieCount: 0, revision: 1 }; },
   });
   await new Promise(setImmediate);
 

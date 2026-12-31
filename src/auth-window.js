@@ -19,30 +19,8 @@ function createAuthController({ BrowserWindow, Menu, dialog, iconPath, setWindow
   let credentialState = {};
 
   async function resetSessionData(ses) {
-    if (!ses) return;
     await ses.clearStorageData();
-    const tasks = [
-      ses.clearData?.(),
-      ses.clearCache?.(),
-      ses.clearAuthCache?.(),
-      ses.clearHostResolverCache?.(),
-      ses.forceReloadProxyConfig?.(),
-      ses.closeAllConnections?.(),
-    ].filter(Boolean);
-    if (tasks.length) await Promise.allSettled(tasks);
-    if (typeof ses.cookies?.get === 'function' && typeof ses.cookies?.remove === 'function') {
-      const leftover = await ses.cookies.get({}).catch(() => []);
-      if (Array.isArray(leftover) && leftover.length) {
-        await Promise.allSettled(leftover.map((cookie) => {
-          const domain = String(cookie.domain || '').replace(/^\.+/, '');
-          if (!domain || !cookie.name) return null;
-          const cookiePath = cookie.path && String(cookie.path).startsWith('/') ? cookie.path : '/';
-          const scheme = cookie.secure ? 'https' : 'http';
-          return ses.cookies.remove(`${scheme}://${domain}${cookiePath}`, cookie.name);
-        }).filter(Boolean));
-        await ses.cookies.flushStore?.().catch(() => {});
-      }
-    }
+    await Promise.all([ses.clearCache(), ses.clearAuthCache(), ses.closeAllConnections()]);
   }
 
   function publish(channel, value) {
@@ -225,10 +203,9 @@ function createAuthController({ BrowserWindow, Menu, dialog, iconPath, setWindow
   async function saveLoginCredentials() {
     const win = loginWindow;
     if (!win || win.isDestroyed()) throw new Error('请先打开网页登录窗口。');
-    const baseRevision = credentialStore.revision();
     const record = await readWindowCredentials(win);
     if (loginWindow !== win) throw new Error('网页登录窗口已关闭，请重新保存。');
-    await credentialStore.save(record, { expectedRevision: baseRevision });
+    await credentialStore.save(record);
     return publishCredentialsStatus();
   }
 
