@@ -31,7 +31,8 @@ test('session status distinguishes verified login, saved data, and no session', 
   onStatus({ cookieCount: 3, loginState: 'unknown', revision: 5 });
   assert.equal(element('session-label').textContent, '内嵌会话已保存');
   assert.equal(element('session-summary').textContent, '会话已保存 · 登录状态待确认');
-  assert.match(element('login-help').textContent, /登录完成后可自行关闭浏览器/);
+  assert.equal(element('logout-button').hidden, false);
+  assert.equal(element('account-panel').contains(element('session-summary')), true);
   onStatus({ cookieCount: 0, loginState: 'empty', revision: 6 });
   assert.equal(element('session-label').textContent, '内嵌会话未保存');
   assert.equal(element('logout-button').hidden, true);
@@ -66,33 +67,44 @@ test('automatic login closure before the open IPC reply keeps the confirmed stat
   resolveOpen({ windowOpen: true, revision: 1 });
   await opening;
   assert.equal(element('login-button').textContent, '内嵌网页登录');
-  assert.equal(element('login-card-button').textContent, '内嵌网页登录');
+  assert.equal(element('login-button').getAttribute('aria-busy'), 'false');
   assert.equal(element('session-label').textContent, '最近确认登录');
   assert.equal(element('session-summary').textContent, '最近确认登录');
   assert.match(element('notice-message').textContent, /最近确认过登录/);
 });
 
-test('both login entry points share the busy and open states and announce the result', async () => {
+test('header login reports busy and open states and synchronizes the account popover', async () => {
   let resolveOpen;
   const { element } = createRendererHarness({
+    credentialsStatus: async () => ({ available: true, saved: false }),
     openLogin: () => new Promise((resolve) => { resolveOpen = resolve; }),
   });
   await new Promise(setImmediate);
-  const header = element('login-button');
-  const card = element('login-card-button');
-  const opening = card.dispatch('click');
-  for (const button of [header, card]) {
-    assert.equal(button.disabled, true);
-    assert.equal(button.getAttribute('aria-busy'), 'true');
-    assert.equal(button.textContent, '正在打开…');
+  const button = element('login-button');
+  const panel = element('account-panel');
+  assert.equal(element('account-toggle').getAttribute('popovertarget'), 'account-panel');
+  assert.equal(panel.getAttribute('popover'), 'auto');
+  const toggle = element('account-toggle');
+  assert.equal(toggle.getAttribute('aria-expanded'), 'false');
+  for (const newState of ['open', 'closed']) {
+    await panel.dispatch('beforetoggle', { newState });
+    assert.equal(toggle.getAttribute('aria-expanded'), String(newState === 'open'));
   }
+  assert.equal(panel.closest('.header-actions') !== null, true);
+  for (const id of ['logout-button', 'credentials-save', 'credentials-fill', 'credentials-delete', 'credentials-refresh']) {
+    assert.ok(panel.contains(element(id)));
+  }
+  const opening = button.dispatch('click');
+  assert.equal(button.disabled, true);
+  assert.equal(button.getAttribute('aria-busy'), 'true');
+  assert.equal(button.textContent, '正在打开…');
+  assert.equal(element('credentials-save').disabled, true);
   resolveOpen({ windowOpen: true, revision: 1 });
   await opening;
-  for (const button of [header, card]) {
-    assert.equal(button.disabled, false);
-    assert.equal(button.getAttribute('aria-busy'), 'false');
-    assert.equal(button.textContent, '显示登录窗口');
-  }
+  assert.equal(button.disabled, false);
+  assert.equal(button.getAttribute('aria-busy'), 'false');
+  assert.equal(button.textContent, '显示登录窗口');
+  assert.equal(element('credentials-save').disabled, false);
   const notice = element('notice');
   assert.equal(notice.parentElement.children[0], notice);
   assert.equal(notice.getAttribute('role'), 'status');
@@ -102,10 +114,10 @@ test('both login entry points share the busy and open states and announce the re
   assert.equal(element('notice-close').hidden, true);
 });
 
-test('both login entry points are unavailable when the desktop service is missing', () => {
+test('login and account controls are unavailable when the desktop service is missing', () => {
   const { element } = createRendererHarness({ sessionStatus: undefined });
   assert.equal(element('login-button').disabled, true);
-  assert.equal(element('login-card-button').disabled, true);
+  assert.equal(element('account-toggle').disabled, true);
   assert.equal(element('notice').getAttribute('role'), 'alert');
   assert.equal(element('notice-icon-use').getAttribute('href'), '#icon-notice-error');
 });

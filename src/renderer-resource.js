@@ -7,7 +7,13 @@ window.PornGoRenderer.initResource = function (app) {
   let composingUrl = false;
 
   const concurrencySettingsKey = 'porngo.downloadConcurrency';
-  const urlHelpText = '支持 Pornhub 视频、片单和明星视频页（HTTP/HTTPS）';
+
+  function setUrlError(message = '') {
+    elements.urlHelp.hidden = !message;
+    elements.urlHelp.textContent = message;
+    if (message) elements.urlInput.setAttribute('aria-invalid', 'true');
+    else elements.urlInput.removeAttribute('aria-invalid');
+  }
 
   function configureConcurrency(options) {
     const selectors = [
@@ -111,7 +117,6 @@ window.PornGoRenderer.initResource = function (app) {
     }
     app.parsedResource = null;
     setVideoConcurrency();
-    elements.mainColumn.classList.remove('has-resource');
     elements.videoEmpty.hidden = false;
     elements.videoDetails.hidden = true;
     elements.formatRow.hidden = true;
@@ -132,7 +137,6 @@ window.PornGoRenderer.initResource = function (app) {
 
   function showResource(resource) {
     app.parsedResource = resource;
-    elements.mainColumn.classList.add('has-resource');
     const kind = kindNames[resource.kind] || kindNames.video;
     const isBatch = resource.kind === 'playlist' || resource.kind === 'pornstar';
     setVideoConcurrency();
@@ -181,14 +185,12 @@ window.PornGoRenderer.initResource = function (app) {
     if (app.parsing || composingUrl) return;
     const url = elements.urlInput.value.trim();
     if (!url) {
-      elements.urlInput.setAttribute('aria-invalid', 'true');
-      elements.urlHelp.textContent = '请粘贴 Pornhub 页面网址。';
+      setUrlError('请粘贴 Pornhub 页面网址。');
       app.showNotice('请粘贴 Pornhub 页面网址。', 'error');
       elements.urlInput.focus();
       return;
     }
-    elements.urlInput.removeAttribute('aria-invalid');
-    elements.urlHelp.textContent = urlHelpText;
+    setUrlError();
     const generation = ++app.parseGeneration;
     app.parseAuthState = app.authState;
     clearResource();
@@ -206,8 +208,7 @@ window.PornGoRenderer.initResource = function (app) {
     } catch (error) {
       if (generation === app.parseGeneration) {
         const message = errorMessage(error);
-        elements.urlInput.setAttribute('aria-invalid', 'true');
-        elements.urlHelp.textContent = message;
+        setUrlError(message);
         app.showNotice(`解析失败：${message}`, 'error');
       }
     } finally {
@@ -223,8 +224,8 @@ window.PornGoRenderer.initResource = function (app) {
 
   function handleUrlInput() {
     if (composingUrl) return;
-    elements.urlInput.removeAttribute('aria-invalid');
-    elements.urlHelp.textContent = urlHelpText;
+    if (elements.notice.classList.contains('repeats-url-help')) app.hideNotice();
+    setUrlError();
     app.parseGeneration++;
     app.parsing = false;
     clearResource();

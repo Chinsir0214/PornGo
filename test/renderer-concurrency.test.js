@@ -34,6 +34,7 @@ test('renderer delegates URL validation and keeps batch concurrency when editing
   });
   await new Promise(setImmediate);
   const submit = () => element('parse-form').dispatch('submit', { preventDefault() {} });
+  assert.equal(element('url-help').hidden, true);
   await submit();
   assert.deepEqual(parsedUrls, []);
   assert.equal(element('video-url').attributes['aria-invalid'], 'true');
@@ -45,6 +46,7 @@ test('renderer delegates URL validation and keeps batch concurrency when editing
   assert.deepEqual(parsedUrls, [invalidHost]);
   assert.match(element('notice-message').textContent, /解析失败：仅支持 Pornhub/);
   assert.equal(element('video-url').getAttribute('aria-invalid'), 'true');
+  assert.equal(element('url-help').hidden, false);
   assert.match(element('url-help').textContent, /仅支持 Pornhub/);
   assert.equal(element('download-button').disabled, true);
 
@@ -52,6 +54,8 @@ test('renderer delegates URL validation and keeps batch concurrency when editing
   element('video-url').value = defaultPort;
   await element('video-url').dispatch('input');
   assert.equal(element('video-url').getAttribute('aria-invalid'), null);
+  assert.equal(element('url-help').hidden, true);
+  assert.equal(element('notice-message').textContent, '');
   await submit();
   assert.deepEqual(parsedUrls, [invalidHost, defaultPort]);
   assert.match(element('notice-message').textContent, /解析失败：链接格式无效/);

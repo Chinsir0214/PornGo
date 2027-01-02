@@ -9,7 +9,6 @@
   const elements = {
     root: document.querySelector('html'),
     appHeader: document.querySelector('.app-header'),
-    mainColumn: document.querySelector('.main-column'),
     windowMinimize: document.getElementById('window-minimize'),
     windowMaximize: document.getElementById('window-maximize'),
     windowClose: document.getElementById('window-close'),
@@ -18,8 +17,8 @@
     sessionSummary: document.getElementById('session-summary'),
     loginButton: document.getElementById('login-button'),
     themeToggle: document.getElementById('theme-toggle'),
-    loginCardButton: document.getElementById('login-card-button'),
-    loginHelp: document.getElementById('login-help'),
+    accountToggle: document.getElementById('account-toggle'),
+    accountPanel: document.getElementById('account-panel'),
     logoutButton: document.getElementById('logout-button'),
     credentialsRefresh: document.getElementById('credentials-refresh'),
     credentialsSave: document.getElementById('credentials-save'),
@@ -116,7 +115,7 @@
     elements.sessionSummary.textContent = '服务不可用';
     app.showNotice('无法连接到桌面服务，请重新启动应用。', 'error');
     elements.loginButton.disabled = true;
-    elements.loginCardButton.disabled = true;
+    elements.accountToggle.disabled = true;
     elements.parseButton.disabled = true;
     elements.directoryButton.disabled = true;
     return;

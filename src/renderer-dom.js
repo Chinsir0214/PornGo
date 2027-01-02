@@ -16,11 +16,13 @@
     return icon;
   }
 
-  function bindConfirmation(trigger, dialog, cancelButton, confirmAction, fallback) {
+  function bindConfirmation(trigger, dialog, cancelButton, confirmAction, fallback, invoker) {
     trigger.addEventListener('click', () => {
       if (dialog.open) return;
       if (trigger.disabled) return;
       dialog.returnValue = '';
+      // The modal dismisses the account popover. Restore focus to its visible invoker.
+      invoker.focus();
       dialog.showModal();
       cancelButton.focus();
     });
@@ -28,10 +30,7 @@
       if (dialog.returnValue === 'confirm') {
         dialog.returnValue = '';
         await confirmAction();
-        if (trigger.hidden) {
-          const target = typeof fallback === 'function' ? fallback() : fallback;
-          if (target && !target.hidden && !target.disabled) target.focus();
-        }
+        if (trigger.hidden && !fallback.disabled) fallback.focus();
       }
     });
   }

@@ -17,12 +17,10 @@ window.PornGoRenderer.initAuth = function (app) {
   function updateAuthControls() {
     const downloadWork = app.hasDownloadWork();
     const loginLabel = loginBusy ? '正在打开…' : loginWindowOpen ? '显示登录窗口' : '内嵌网页登录';
-    for (const button of [elements.loginButton, elements.loginCardButton]) {
-      button.disabled = loginBusy || downloadWork;
-      button.textContent = loginLabel;
-      button.classList.toggle('is-busy', loginBusy);
-      button.setAttribute('aria-busy', String(loginBusy));
-    }
+    elements.loginButton.disabled = loginBusy || downloadWork;
+    elements.loginButton.textContent = loginLabel;
+    elements.loginButton.classList.toggle('is-busy', loginBusy);
+    elements.loginButton.setAttribute('aria-busy', String(loginBusy));
     elements.logoutButton.disabled = loginBusy || downloadWork;
     const credentialsLocked = !credentialsReady || credentialsBusy || loginBusy || downloadWork;
     elements.credentialsSave.disabled = credentialsLocked || !credentialsAvailable || !loginWindowOpen;
@@ -44,7 +42,6 @@ window.PornGoRenderer.initAuth = function (app) {
       elements.sessionLabel.textContent = '暂无法读取会话';
       elements.sessionSummary.textContent = '状态暂不可用';
       elements.sessionSummary.dataset.state = 'unverified';
-      elements.loginHelp.textContent = '暂无法检查网站登录状态。解析和下载仍会尝试使用已保存的会话。';
       elements.logoutButton.hidden = true;
       updateAuthControls();
       return;
@@ -61,11 +58,6 @@ window.PornGoRenderer.initAuth = function (app) {
       : recent ? '最近确认登录' : signedOut ? '未登录 · 网站数据已保存'
         : saved ? '会话已保存 · 登录状态待确认' : '尚未保存';
     elements.sessionSummary.dataset.state = state;
-    elements.loginHelp.textContent = verified ? '网站已确认当前登录。解析和下载会使用已保存的会话。'
-      : recent ? '最近已在网站确认登录。解析和下载会使用已保存的会话。'
-        : signedOut ? '网站显示未登录。请在网页登录窗口重新登录。'
-          : saved ? '登录完成后可自行关闭浏览器。解析和下载会使用已保存的会话。'
-            : '在内嵌窗口登录 Pornhub。解析和下载会自动使用该窗口保存的网站会话。';
     elements.logoutButton.hidden = !saved;
     updateAuthControls();
   }
@@ -90,7 +82,7 @@ window.PornGoRenderer.initAuth = function (app) {
     try {
       const result = await api.openLogin();
       if (applyLoginWindowState(result) && loginWindowOpen) {
-        app.showNotice('登录窗口已打开。登录完成后可自行关闭浏览器。');
+        app.showNotice('登录窗口已打开。');
       }
     } catch (error) {
       app.showNotice(`打开登录窗口失败：${errorMessage(error)}`, 'error');
@@ -109,15 +101,11 @@ window.PornGoRenderer.initAuth = function (app) {
       app.clearResource();
     }
     if (result.loginState === 'recently_verified') {
-      app.showNotice('网页登录窗口已关闭，最近确认过登录。解析和下载将使用已保存的会话。', 'success');
-    } else if (result.loginState === 'signed_out') {
-      app.showNotice('网页登录窗口已关闭，网站显示未登录。需要账号的视频请重新登录。');
+      app.showNotice('最近确认过登录。', 'success');
     } else if (result.loginState === 'error') {
-      app.showNotice('网页登录窗口已关闭，暂无法确认网站数据。解析和下载仍会尝试使用当前会话。');
-    } else if (result.cookieCount > 0) {
-      app.showNotice('网页登录窗口已关闭，网站数据已保存。解析和下载将使用当前会话。');
+      app.showNotice('暂无法确认登录状态。', 'error');
     } else {
-      app.showNotice('内嵌网页登录窗口已关闭，尚无网站数据。');
+      app.showNotice(elements.sessionLabel.textContent);
     }
     updateAuthControls();
   }
@@ -195,8 +183,8 @@ window.PornGoRenderer.initAuth = function (app) {
       if (action === 'fill' && (!result || result.filled !== true)) {
         throw new Error('网页登录状态已变化，请等待登录页加载后重试。');
       }
-      app.showNotice(action === 'save' ? '账号密码已加密保存到本机。请返回网页登录窗口确认并提交登录。'
-        : action === 'fill' ? '已填入账号密码，请在网页登录窗口确认并提交登录。'
+      app.showNotice(action === 'save' ? '账号密码已加密保存到本机。'
+        : action === 'fill' ? '已填入账号密码，请确认登录。'
           : '保存的账号密码已删除。当前网站会话仍会保留。', 'success');
     } catch (error) {
       const label = action === 'save' ? '保存账号密码' : action === 'fill' ? '填充账号密码' : '删除账号密码';
@@ -208,14 +196,23 @@ window.PornGoRenderer.initAuth = function (app) {
   }
 
   elements.loginButton.addEventListener('click', openLogin);
-  elements.loginCardButton.addEventListener('click', openLogin);
+  elements.accountPanel.addEventListener('beforetoggle', (event) => {
+    elements.accountToggle.setAttribute('aria-expanded', String(event.newState === 'open'));
+  });
+  elements.accountPanel.addEventListener('click', (event) => {
+    if (event.target.closest('button') && elements.accountPanel.matches(':popover-open')) {
+      elements.accountPanel.hidePopover();
+      elements.accountToggle.focus();
+    }
+  });
   elements.credentialsRefresh.addEventListener('click', refreshCredentials);
   elements.credentialsSave.addEventListener('click', () => changeCredentials('save'));
   elements.credentialsFill.addEventListener('click', () => changeCredentials('fill'));
   bindConfirmation(elements.credentialsDelete, elements.deleteCredentialsDialog,
     elements.deleteCredentialsCancel, () => changeCredentials('delete'),
-    () => elements.credentialsSave.disabled ? elements.loginButton : elements.credentialsSave);
-  bindConfirmation(elements.logoutButton, elements.clearSessionDialog, elements.clearSessionCancel, logout, elements.loginButton);
+    elements.loginButton, elements.accountToggle);
+  bindConfirmation(elements.logoutButton, elements.clearSessionDialog, elements.clearSessionCancel,
+    logout, elements.loginButton, elements.accountToggle);
 
   Object.assign(app, { updateAuthControls, connectAccount });
 };

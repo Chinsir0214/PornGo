@@ -49,6 +49,8 @@ window.PornGoRenderer.initShell = function (app) {
     elements.notice.setAttribute('aria-live', kind === 'error' ? 'assertive' : 'polite');
     elements.noticeIcon.setAttribute('href', '#icon-notice-' + kind);
     elements.noticeMessage.textContent = String(message);
+    elements.notice.classList.toggle('repeats-url-help', kind === 'error' &&
+      (message === elements.urlHelp.textContent || message === `解析失败：${elements.urlHelp.textContent}`));
     elements.noticeClose.disabled = false;
     elements.noticeClose.hidden = false;
     elements.notice.classList.remove('sr-only');

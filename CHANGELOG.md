@@ -1,5 +1,21 @@
 # 更新日志 / Changelog
 
+## 1.2.0 — 2027-01-02
+
+### 中文
+
+- 将网页登录和会话状态集中到顶栏。点击登录按钮旁的箭头，即可管理已保存的账号密码或清除内嵌会话。点击菜单外部或按 Esc 可收起菜单。
+- 精简首页，直接显示添加链接、内容信息和保存位置。下载并发设置紧接保存位置，右栏集中显示进度、队列、任务记录和未成功的项目。
+- 调整经典深紫与奶白主题的卡片、按钮和提示样式，用编号和细色条区分步骤。链接出错时在输入框下显示原因，编辑链接后清除旧错误。
+- 修复队列箭头裁切、窄窗口下“部分完成”徽章错位，以及等待重试时 0% 仍显示实心进度的问题。账号菜单箭头随开合立即翻转。
+
+### English
+
+- Moved sign-in and session status to the title bar. Use the arrow next to the sign-in button to manage saved credentials or clear the embedded session. Press Esc or click outside to close the menu.
+- The home screen now opens directly to the link, content and destination controls. Concurrency settings sit below the destination. The right column groups progress, queued downloads, task history and failed items.
+- Refined cards, buttons and notices in the Classic and Cream themes. Numbered steps use slim color accents. Link errors appear below the input and clear when you edit the link.
+- Fixed clipped queue arrows, misaligned partial-completion badges in narrow windows and misleading progress at 0% while waiting to retry. The account arrow now flips immediately when the menu opens or closes.
+
 ## 1.1.0 — 2026-12-31
 
 ### 中文

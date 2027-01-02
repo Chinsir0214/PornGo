@@ -47,6 +47,7 @@ test('credentials require explicit save, permit manual fill, and delete only aft
   await element('credentials-fill').dispatch('click');
   element('credentials-delete').dispatch('click');
   assert.equal(element('delete-credentials-dialog').open, true);
+  assert.equal(element('account-toggle').ownerDocument.activeElement, element('delete-credentials-cancel'));
   element('delete-credentials-dialog').returnValue = 'cancel';
   element('delete-credentials-dialog').dispatch('close');
   assert.equal(calls.filter(([name]) => name === 'delete').length, 0);
@@ -61,6 +62,7 @@ test('credentials require explicit save, permit manual fill, and delete only aft
   await flush();
   assert.deepEqual(calls, [['save', []], ['fill', []], ['delete', []]], 'renderer never sends password fields');
   assert.equal(element('credentials-delete').hidden, true);
+  assert.equal(element('account-toggle').ownerDocument.activeElement, element('login-button'));
   assert.match(element('notice-message').textContent, /当前网站会话仍会保留/);
 });
 
